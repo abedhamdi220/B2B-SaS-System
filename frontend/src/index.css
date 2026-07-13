@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+:root {
+/* ألوان دافئة ومريحة للعين /
+--background: #FDFBF7; / لون كريمي ناعم جداً للراحة النفسية /
+--foreground: #2A1A17; / بني عميق ومريح بدلاً من الأسود القاسي */
+--muted: #8D7B68;
+
+/* الذهبي كطابع فخامة غير مزعج */
+--accent: #D4AF37;
+
+
+}
+
+body {
+background-color: var(--background);
+color: var(--foreground);
+@apply antialiased;
+font-family: 'Tajawal', system-ui, sans-serif;
+}
+
+*:focus-visible {
+@apply outline-none;
+}
+}
+
+@layer utilities {
+/* تأثيرات زجاجية ناعمة */
+.glass-panel {
+background: rgba(253, 251, 247, 0.8);
+backdrop-filter: blur(12px);
+border: 1px solid rgba(212, 175, 55, 0.2);
+}
+
+/* حقول إدخال أنيقة وراقية - تم تصحيح الألوان والشفافية هنا */
+.elegant-input {
+@apply w-full bg-transparent border-b border-[#2A1A17]/20 py-3 text-[#2A1A17] transition-all duration-300 focus:border-[#D4AF37] focus:ring-0 placeholder:text-[#8D7B68]/50;
+}
+}
