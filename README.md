@@ -1,59 +1,158 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# B2B SaaS System — منصة تحليل البيانات للأعمال
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**B2B SaaS System** هي منصة ويب عربية لتحويل ملفات الجداول إلى تقارير قابلة للقراءة والعمل. تتيح المنصة للمستخدم المسجّل رفع ملفات **CSV** أو **XLS/XLSX**، ثم تفصل معالجة الملف عن تجربة الاستخدام عبر مهام خلفية تستخرج البيانات، وتحدد البنية، وتُجري التنميط الإحصائي، وتولّد رؤى حتمية، قبل عرض النتيجة في واجهة موحّدة للتحليل والاستكشاف والتنظيف والتصدير. [1] [2]
 
-## About Laravel
+> **الغرض من المشروع:** مساعدة فرق الأعمال والتحليل على الانتقال من ملف جدولي خام إلى فهمٍ عملي للبيانات، مع بقاء المستخدم داخل سير عمل واحد بدلاً من الانتقال بين أدوات متفرقة.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+| العنصر | الوصف |
+| --- | --- |
+| نوع المنتج | تطبيق SaaS لتحليل بيانات الأعمال المستندة إلى الملفات |
+| الواجهة | تطبيق React أحادي الصفحة، مهيأ للّغة العربية واتجاه RTL |
+| الخدمة الخلفية | Laravel API مع Laravel Sanctum للمصادقة الرمزية |
+| صيغ الإدخال المدعومة | `CSV` و`XLS` و`XLSX`، حتى 20 ميجابايت للملف الواحد |
+| المعالجة | مهام خلفية للرفع والتحليل والتنظيف والتصدير |
+| مخرجات التحليل | تنميط البيانات، إحصاءات الأعمدة الرقمية، تحليل الفئات، ورؤى حتمية |
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## ما الذي تقدمه المنصة؟
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+تُنشئ المنصة حسابًا للمستخدم وتدير جلساته بواسطة رموز وصول، ثم تعزل الملفات والتقارير على مستوى مالك الحساب. بعد الرفع، يُحفظ الملف محليًا ويبدأ مسار معالجة يتضمن استخراج الصفوف، والكشف عن مخطط الورقة، والتنميط، وإضافة الرؤى الحتمية. عند اكتمال المهمة يصبح المستند جاهزًا للاستكشاف ضمن الواجهة. [2] [3]
 
-## Learning Laravel
+| القدرة | ما الذي يحصل عمليًا؟ |
+| --- | --- |
+| رفع البيانات | يتحقق النظام من الصيغة والحجم، ثم يقبل الملف ويعالجه في الخلفية. |
+| التقرير والتحليل | ينشئ التنميط التلقائي تقريرًا إحصائيًا لكل ورقة، مع إمكان إنشاء تقرير مخصص عبر الواجهة البرمجية عند الحاجة. [4] |
+| استكشاف السجلات | يوفّر البحث، والتصفية متعددة الشروط، وتقسيم البيانات إلى صفحات من 15 سجلًا في واجهة الاستكشاف. [5] |
+| تنظيف البيانات | يزيل المسافات الزائدة، أو يملأ القيم الفارغة، أو يزيل التكرارات حسب عمود يختاره المستخدم؛ ويُنشئ لقطة من البيانات قبل التعديل. [6] |
+| التصدير | يجهز بيانات الورقة في مهمة خلفية ويُشعر المستخدم عند جاهزية رابط التنزيل. |
+| المستشار الذكي | يجيب عن أسئلة مرتبطة بالتقرير المفتوح، مستخدمًا سياق التقرير فقط ومصرّحًا بحدود ما هو متاح. [7] |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## رحلة المستخدم
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+تبدأ التجربة بإنشاء حساب أو تسجيل الدخول. بعد ذلك ينتقل المستخدم إلى لوحة التحكم، ويرفع ملفه من صفحة الرفع. لا ينبغي توقع ظهور نتيجة فورية للملفات الكبيرة؛ فالمعالجة تعمل في الخلفية ويعرض المستند حالات مثل `pending` و`processing` و`completed` أو `failed`. بعد اكتمالها، يستطيع المستخدم فتح التقرير لاستعراض التحليل أو البيانات الخام أو المستشار الذكي. [2] [8]
 
-## Laravel Sponsors
+```mermaid
+flowchart TD
+    A[إنشاء حساب أو تسجيل الدخول] --> B[رفع CSV أو Excel]
+    B --> C[إنشاء مستند بحالة انتظار]
+    C --> D[معالجة خلفية: استخراج وتنميط ورؤى]
+    D --> E{اكتملت المعالجة؟}
+    E -->|نعم| F[فتح التقرير]
+    E -->|لا| G[عرض الحالة أو رسالة الخطأ]
+    F --> H[التحليل الإحصائي]
+    F --> I[استكشاف البيانات الخام]
+    F --> J[المستشار الذكي]
+    I --> K[تصفية أو تنظيف أو تصدير]
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+## بنية الحل
 
-### Premium Partners
+يعتمد المشروع على واجهة React مستقلة في مجلد `frontend/` وخدمة Laravel خلفية في جذر المستودع. تتواصل الواجهة مع مسار `/api` باستخدام Axios، وتضيف رمز المصادقة تلقائيًا إلى الطلبات عند وجوده. كما تُستخدم قنوات خاصة للمستخدم لتحديث الواجهة بعد اكتمال عمليات التنظيف والتصدير. [5] [9]
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+| الطبقة | المكونات الرئيسة | المسؤولية |
+| --- | --- | --- |
+| الواجهة الأمامية | React 19، React Router، Axios، Tailwind CSS، Laravel Echo | إدارة الجلسة، صفحات المنتج، عرض التحليل، البحث والتصفية، والتحديثات اللحظية. [10] |
+| واجهة الـ API | Laravel 12، Sanctum، Controllers وServices | المصادقة، رفع الملفات، عزل بيانات المستخدم، التقارير، المحادثات، والتصدير. [8] |
+| المعالجة الخلفية | Laravel Queue وJobs وActions | استيراد البيانات ومعالجتها وتنظيفها وتصديرها دون حجب الواجهة. [2] |
+| البيانات | جداول المستخدمين والمستندات والأوراق والصفوف والتقارير والمحادثات واللقطات | حفظ بيانات المصدر، المخرجات، وسجل العمليات. |
+| التكاملات | مزود نموذج ذكاء اصطناعي متوافق مع واجهة Gemini وبث WebSocket/Pusher | الاستشارات المرتبطة بالتقرير والتحديثات الفورية. [7] |
 
-## Contributing
+## الصفحات الرئيسة
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+| المسار | الوصول | الغرض |
+| --- | --- | --- |
+| `/login` | عام | تسجيل الدخول. |
+| `/register` | عام | إنشاء حساب جديد. |
+| `/dashboard` | مستخدم مسجّل | عرض ملخص التقارير وآخر النتائج. |
+| `/upload` | مستخدم مسجّل | رفع ملف بيانات جديد. |
+| `/reports` | مستخدم مسجّل | استعراض أرشيف التقارير. |
+| `/reports/:id` | مستخدم مسجّل | فتح تفاصيل التقرير والتنقل بين التحليل والبيانات الخام والمستشار الذكي. |
+| `/advisor` | مستخدم مسجّل | فتح واجهة المستشار الذكي. |
 
-## Code of Conduct
+توجد تفاصيل الاستخدام في [دليل المستخدم](docs/USAGE_GUIDE.md)، بينما يغطي [الدليل التقني](docs/TECHNICAL_DOCUMENTATION.md) المعمارية والتشغيل، ويضم [مرجع API](docs/API_REFERENCE.md) نقاط النهاية وعينات الطلبات.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## التشغيل محليًا
 
-## Security Vulnerabilities
+### المتطلبات
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+يلزم توفر **PHP 8.2+** وComposer وNode.js وnpm، إضافة إلى قاعدة بيانات متوافقة مع Laravel. يستهدف الإعداد الافتراضي SQLite ويستخدم طابورًا مبنيًا على قاعدة البيانات، لذلك يجب تشغيل عامل الطابور في نافذة مستقلة كي تكتمل عمليات الاستيراد والتنظيف والتصدير. [10] [11]
 
-## License
+### 1. تجهيز الواجهة الخلفية
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+نفّذ الأوامر التالية من جذر المستودع. احرص على إنشاء ملف قاعدة SQLite قبل الترحيل عند الاعتماد على الإعداد الافتراضي.
+
+```bash
+cp .env.example .env
+touch database/database.sqlite
+composer install
+php artisan key:generate
+php artisan migrate
+php artisan serve
+```
+
+في نافذة طرفية ثانية، شغّل عامل الطابور:
+
+```bash
+php artisan queue:work
+```
+
+### 2. تجهيز الواجهة الأمامية
+
+نفّذ الأوامر التالية من مجلد `frontend`:
+
+```bash
+npm ci
+npm start
+```
+
+تستخدم طبقة الاتصال في الواجهة المتغير `VITE_API_BASE_URL`، وتعود افتراضيًا إلى `http://localhost:8000/api`. لذلك عرّف المتغير بهذا الاسم في بيئة الواجهة عند تغيير عنوان الخدمة الخلفية. [9]
+
+> **ملاحظة مهمة:** يحتوي المستودع حاليًا على `frontend/.env.development` باسم متغير مختلف (`REACT_APP_API_URL`). لا تعتمد عليه وحده قبل توحيد الاسم مع `VITE_API_BASE_URL` أو تعديل طبقة Axios؛ وإلا ستستخدم الواجهة العنوان الافتراضي. [9] [12]
+
+### 3. التحقق الأساسي
+
+بعد تشغيل الخدمتين، افتح واجهة الويب، وأنشئ حسابًا، وارفع ملف CSV صغيرًا، ثم تحقق من عمل عامل الطابور ومن تحوّل حالة المستند إلى مكتمل. إذا ظلت الحالة معلّقة، فابدأ بمراجعة إعداد `QUEUE_CONNECTION` وسجل Laravel وعامل الطابور.
+
+## إعدادات التشغيل الجوهرية
+
+لا تُدرج المفاتيح الحقيقية في المستودع. احتفظ بها في ملف `.env` أو في مدير أسرار بيئة النشر.
+
+| المتغير أو الإعداد | الغرض | ملاحظة تشغيلية |
+| --- | --- | --- |
+| `DB_*` و`DB_CONNECTION` | الاتصال بقاعدة البيانات | الإعداد النموذجي يستخدم SQLite. |
+| `QUEUE_CONNECTION=database` | تشغيل المهام الخلفية | يتطلب الترحيلات وعامل طابور شغّالًا. |
+| `FILESYSTEM_DISK=local` | حفظ الملفات المرفوعة والمصدّرة | يلزم تخطيط بديل للتخزين الدائم عند النشر الإنتاجي. |
+| `AI_API_KEY` | مصادقة خدمة المستشار الذكي | غيابه يمنع تنفيذ أسئلة الذكاء الاصطناعي. [7] |
+| `AI_BASE_URL` و`AI_MODEL` | عنوان النموذج واسمه | يجب أن يتوافقا مع شكل طلب `generateContent` المستخدم في الخدمة. [7] |
+| `VITE_API_BASE_URL` | عنوان API الذي تستخدمه الواجهة | مثال محلي: `http://localhost:8000/api`. [9] |
+| `VITE_WEBSOCKETS_*` | إعدادات البث الفوري | مطلوبة إذا فُعّلت التحديثات الفورية خارج الإعداد المحلي. |
+
+## جودة النتائج وحدودها
+
+تستنتج خدمة التقرير التقليدية الأعمدة الرقمية من أول صف صالح، ثم تحسب مجموعًا ومتوسطًا وأدنى وأعلى قيمة للأعمدة الرقمية عبر صفوف المستند، مع تحليل تجميعي اختياري للفئات. لهذا ينبغي التحقق من اتساق نوع البيانات في الصفوف الأولى، وعدم تفسير الملخص بوصفه بديلًا عن مراجعة جودة مصدر البيانات. [13]
+
+المستشار الذكي ليس أداة معرفة عامة. تعليماته البرمجية تقصر الإجابة على بيانات التقرير المفتوح، وتطلب منه التصريح بأن المعلومة غير متاحة إن لم يجدها في السياق. استخدمه لتفسير المخرجات الموجودة وتوجيه الأسئلة التحليلية، لا كبديل عن المصدر الأصلي أو تدقيق الأعمال. [7]
+
+## ملاحظات قبل النشر الإنتاجي
+
+المشروع في المستودع مؤرشف للقراءة فقط على GitHub، لذا يلزم العمل من نسخة نشطة أو مستودع جديد قبل تنفيذ تطوير أو نشر مستمر. [14]
+
+توجد نقطتا توافق تحتاجان قرارًا تقنيًا قبل النشر: أولاهما أن ملف مثال البيئة لا يضم متغيرات الذكاء الاصطناعي أو البث الفوري المستخدمة في التطبيق؛ وثانيتهما أن القيمة الافتراضية لـ`AI_BASE_URL` في الإعداد تشير إلى مزود، بينما تبني الخدمة طلبًا بصيغة `generateContent` الخاصة بواجهة متوافقة مع Gemini. يجب توحيد المزود والعنوان وشكل الطلب قبل تفعيل الميزة في الإنتاج. [7] [11]
+
+للتفصيل العملي، راجع قسم **قائمة الجاهزية للإنتاج** في [الدليل التقني](docs/TECHNICAL_DOCUMENTATION.md).
+
+## المراجع
+
+[1]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/routes/api.php "واجهات API ومسارات المصادقة والبيانات"
+[2]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/app/Jobs/ProcessDatasetJob.php "مسار معالجة المستندات بالخلفية"
+[3]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/app/Services/DocumentService.php "خدمة حفظ المستند وتشغيل المعالجة"
+[4]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/app/Actions/Analysis/ProfileDatasetAction.php "إنشاء التقرير التلقائي"
+[5]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/frontend/src/components/DataExplorer.jsx "أداة استكشاف البيانات"
+[6]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/app/Jobs/CleanseSheetDataJob.php "مهمة تنظيف البيانات وحفظ اللقطات"
+[7]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/app/Services/AiAssistantService.php "خدمة المستشار الذكي"
+[8]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/frontend/src/App.jsx "خريطة صفحات الواجهة"
+[9]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/frontend/src/api/axios.js "إعداد عميل API في الواجهة"
+[10]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/composer.json "حزم ومتطلبات الواجهة الخلفية"
+[11]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/.env.example "مثال إعدادات البيئة"
+[12]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/frontend/.env.development "إعداد بيئة الواجهة الحالي"
+[13]: https://github.com/abedhamdi220/B2B-SaS-System/blob/3975cd4dfc9b07d5281f819005572620e08339c8/app/Services/AnalysisService.php "خدمة إنشاء التقرير الإحصائي"
+[14]: https://github.com/abedhamdi220/B2B-SaS-System "صفحة المستودع وحالة الأرشفة"
