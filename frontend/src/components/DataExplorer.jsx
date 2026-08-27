@@ -1,7 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../api/axios';
-import { useAuth } from '../context/AuthContext'; // [تعديل هندسي]: جلب سياق المصادقة
-import initializeEcho from '../api/echo'; // [تعديل هندسي]: جلب مهيئ القنوات
 import {
   Search,
   Download,
@@ -15,13 +13,14 @@ import {
   X
 } from 'lucide-react';
 
-export default function DataExplorer({ documentId }) {
-  const { user } = useAuth(); // [تعديل هندسي]: استخراج المستخدم الحالي
-
+export default function DataExplorer({ sheetId }) {
   const [data, setData] = useState([]);
   const [columns, setColumns] = useState([]);
+  const [queryError, setQueryError] = useState(null);
+  const latestRequestRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [exportOperation, setExportOperation] = useState(null);
 
   // Pagination & General Search
   const [search, setSearch] = useState('');
@@ -39,6 +38,8 @@ export default function DataExplorer({ documentId }) {
   const [cleanseColumn, setCleanseColumn] = useState('');
   const [cleanseDefaultValue, setCleanseDefaultValue] = useState('');
   const [isCleansing, setIsCleansing] = useState(false);
+  const [isResumingCleanse, setIsResumingCleanse] = useState(false);
+  const [cleanseOperation, setCleanseOperation] = useState(null);
 
   // [تعديل هندسي]: حالة مساعدة لتحفيز تحديث البيانات بأمان بعيداً عن Stale Closures
   const [reloadTrigger, setReloadTrigger] = useState(0);
@@ -47,48 +48,152 @@ export default function DataExplorer({ documentId }) {
     { value: '=', label: 'يساوي' },
     { value: '!=', label: 'لا يساوي' },
     { value: '>', label: 'أكبر من' },
+    { value: '>=', label: 'أكبر من أو يساوي' },
     { value: '<', label: 'أصغر من' },
+    { value: '<=', label: 'أصغر من أو يساوي' },
     { value: 'like', label: 'يحتوي على' },
     { value: 'is_null', label: 'فارغ (Null)' },
     { value: 'not_null', label: 'غير فارغ' },
   ];
 
-  // [تعديل هندسي]: الاستماع اللحظي (WebSockets) لحدث انتهاء التنظيف
+  // استعادة آخر تصدير تضمن بقاء رابط التنزيل متاحاً بعد إعادة تحميل الصفحة.
   useEffect(() => {
-    if (!user?.id || !documentId) return;
+    let cancelled = false;
 
-    const echoInstance = initializeEcho();
+    const loadLatestExport = async () => {
+      try {
+        const response = await api.get(`/sheets/${sheetId}/exports/latest`);
+        const exportData = response.data?.export;
 
-    if (echoInstance) {
-      echoInstance.private(`user.${user.id}`)
-        .listen('.cleansing.completed', (eventData) => {
-          // التحقق من أن الحدث القادم يخص هذا الملف تحديداً
-          if (!eventData.documentId || eventData.documentId === documentId) {
-            // تحفيز إعادة جلب البيانات
-            setReloadTrigger(prev => prev + 1);
-          }
-        });
-    }
-
-    return () => {
-      if (echoInstance) {
-        echoInstance.leave(`user.${user.id}`);
+        if (!cancelled && exportData) {
+          setExportOperation(exportData);
+        }
+      } catch (error) {
+        console.error('فشل جلب آخر تصدير:', error);
       }
     };
-  }, [user?.id, documentId]);
 
+    loadLatestExport();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetId]);
+
+  // حالة التنظيف تبقى ظاهرة بعد إعادة تحميل الصفحة.
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadLatestOperation = async () => {
+      try {
+        const response = await api.get(`/sheets/${sheetId}/cleanse-operation`);
+        const operation = response.data?.operation;
+
+        if (!cancelled && operation) {
+          setCleanseOperation(operation);
+        }
+      } catch (error) {
+        // عدم وجود عملية سابقة لا يجب أن يمنع عرض بيانات الورقة.
+        console.error('فشل جلب آخر عملية تنظيف:', error);
+      }
+    };
+
+    loadLatestOperation();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetId]);
+
+  // حالة التصدير تُقرأ من API، ولذلك لا يُعتمد على إشعار WebSocket للحصول على رابط الملف.
+  useEffect(() => {
+    if (!exportOperation?.id || !['queued', 'processing'].includes(exportOperation.status)) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    const refreshExport = async () => {
+      try {
+        const response = await api.get(`/sheets/${sheetId}/exports/${exportOperation.id}`);
+        const exportData = response.data?.export;
+
+        if (!cancelled && exportData) {
+          setExportOperation(exportData);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('فشل تحديث حالة التصدير:', error);
+        }
+      }
+    };
+
+    refreshExport();
+    const intervalId = setInterval(refreshExport, 1500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [sheetId, exportOperation?.id, exportOperation?.status]);
+
+  // تقدم التنظيف يُقرأ من API بانتظام، لذلك لا تتعطل الواجهة إذا تأخر Pusher أو فقد اتصال WebSocket.
+  useEffect(() => {
+    if (!cleanseOperation?.id || !['queued', 'snapshotting', 'processing'].includes(cleanseOperation.status)) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    const refreshOperation = async () => {
+      try {
+        const response = await api.get(`/sheets/${sheetId}/cleanse-operations/${cleanseOperation.id}`);
+        const operation = response.data?.operation;
+
+        if (cancelled || !operation) return;
+
+        setCleanseOperation(operation);
+
+        if (operation.status === 'completed') {
+          setReloadTrigger((previous) => previous + 1);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('فشل تحديث حالة التنظيف:', error);
+        }
+      }
+    };
+
+    refreshOperation();
+    const intervalId = setInterval(refreshOperation, 1500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+    };
+  }, [sheetId, cleanseOperation?.id, cleanseOperation?.status]);
 
   const fetchSheetData = async () => {
+    const requestId = ++latestRequestRef.current;
+
     try {
       setLoading(true);
-      const validFilters = filters.filter(f => f.field && f.operator && (f.value !== '' || ['is_null', 'not_null'].includes(f.operator)));
+      setQueryError(null);
 
-      const response = await api.post(`/sheets/${documentId}/query`, {
-        search: search,
+      const validFilters = filters.filter((filter) => (
+        filter.field
+        && filter.operator
+        && (filter.value !== '' || ['is_null', 'not_null'].includes(filter.operator))
+      ));
+
+      const response = await api.post(`/sheets/${sheetId}/query`, {
+        search,
         filters: validFilters,
-        page: page,
-        per_page: 15
+        page,
+        per_page: 15,
       });
+
+      if (requestId !== latestRequestRef.current) return;
 
       const responseData = response.data?.data || [];
       setData(responseData);
@@ -96,13 +201,20 @@ export default function DataExplorer({ documentId }) {
       setTotalRecords(response.data?.total || 0);
 
       if (responseData.length > 0 && columns.length === 0) {
-        const parsedData = typeof responseData[0].data === 'string' ? JSON.parse(responseData[0].data) : responseData[0].data;
-        setColumns(Object.keys(parsedData));
+        const parsedData = typeof responseData[0].data === 'string'
+          ? JSON.parse(responseData[0].data)
+          : responseData[0].data;
+        setColumns(Object.keys(parsedData || {}));
       }
     } catch (error) {
+      if (requestId !== latestRequestRef.current) return;
+
       console.error('فشل جلب البيانات:', error);
+      setQueryError(error.sanitizedMessage || 'تعذر تحميل نتائج الفلترة. يرجى المحاولة مرة أخرى.');
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -112,10 +224,21 @@ export default function DataExplorer({ documentId }) {
       fetchSheetData();
     }, 500);
     return () => clearTimeout(delayDebounceFn);
-  }, [search, page, documentId, filters, reloadTrigger]);
+  }, [search, page, sheetId, filters, reloadTrigger]);
+
+  useEffect(() => {
+    setData([]);
+    setColumns([]);
+    setFilters([]);
+    setCleanseOperation(null);
+    setExportOperation(null);
+    setPage(1);
+  }, [sheetId]);
 
   const addFilter = () => {
-    setFilters([...filters, { field: columns[0] || '', operator: '=', value: '' }]);
+    if (columns.length === 0) return;
+
+    setFilters([...filters, { field: columns[0], operator: '=', value: '' }]);
   };
 
   const updateFilter = (index, key, val) => {
@@ -132,14 +255,43 @@ export default function DataExplorer({ documentId }) {
   };
 
   const handleExport = async () => {
+    if (['queued', 'processing'].includes(exportOperation?.status)) return;
+
     try {
       setActionLoading(true);
-      await api.post(`/sheets/${documentId}/export`);
-      alert('جاري تجهيز الملف... سيصلك إشعار فور جهوزية رابط التحميل.');
+      const response = await api.post(`/sheets/${sheetId}/export`);
+      const exportData = response.data?.export;
+
+      if (!exportData?.id) {
+        throw new Error('لم يصل معرّف عملية التصدير من الخادم.');
+      }
+
+      setExportOperation(exportData);
     } catch (error) {
-      alert(error.sanitizedMessage || 'حدث خطأ أثناء التصدير');
+      alert(error.sanitizedMessage || error.message || 'حدث خطأ أثناء التصدير.');
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleDownloadExport = async () => {
+    if (!exportOperation?.id || exportOperation.status !== 'completed') return;
+
+    try {
+      const blob = await api.get(
+        `/sheets/${sheetId}/exports/${exportOperation.id}/download`,
+        { responseType: 'blob' },
+      );
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = exportOperation.file_name || 'export.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      alert(error.sanitizedMessage || 'تعذر تنزيل ملف التصدير. أعد إنشاء الملف إذا انتهت صلاحيته.');
     }
   };
 
@@ -155,35 +307,76 @@ export default function DataExplorer({ documentId }) {
 
     try {
       setIsCleansing(true);
-      await api.post(`/sheets/${documentId}/cleanse`, {
+      const response = await api.post(`/sheets/${sheetId}/cleanse`, {
         action: cleanseAction,
         column: cleanseColumn,
-        default_value: cleanseAction === 'fill_nulls' ? cleanseDefaultValue : null
+        default_value: cleanseAction === 'fill_nulls' ? cleanseDefaultValue : null,
       });
 
-      // إغلاق النافذة المنبثقة وتفريغ الحقول
+      const operation = response.data?.operation;
+      if (!operation?.id) {
+        throw new Error('لم يصل معرّف عملية التنظيف من الخادم.');
+      }
+
+      setCleanseOperation(operation);
       setShowCleanseModal(false);
       setCleanseColumn('');
       setCleanseDefaultValue('');
-      setIsCleansing(false);
-
-      // إظهار واجهة التحميل في الجدول (ستظل ظاهرة حتى يعود التحديث من الـ WebSockets)
-      setLoading(true);
-
-      // [تعديل هندسي]: تمت إزالة الـ setTimeout بالكامل لمنع الـ Race Condition.
-      // الاعتماد الآن حصرياً على وصول الحدث (Event) لتشغيل fetchSheetData.
-
     } catch (error) {
-      alert(error.sanitizedMessage || 'حدث خطأ أثناء تنفيذ عملية التنظيف.');
+      alert(error.sanitizedMessage || error.message || 'حدث خطأ أثناء تنفيذ عملية التنظيف.');
+    } finally {
       setIsCleansing(false);
     }
   };
 
+  const handleResumeCleanse = async () => {
+    if (!cleanseOperation?.id) return;
+
+    try {
+      setIsResumingCleanse(true);
+      const response = await api.post(
+        `/sheets/${sheetId}/cleanse-operations/${cleanseOperation.id}/resume`,
+      );
+      setCleanseOperation(response.data?.operation || null);
+    } catch (error) {
+      alert(error.sanitizedMessage || 'تعذر استئناف التنظيف. يرجى المحاولة لاحقاً.');
+    } finally {
+      setIsResumingCleanse(false);
+    }
+  };
+
+  const isCleanseActive = ['queued', 'snapshotting', 'processing'].includes(cleanseOperation?.status);
+  const cleanseStatusLabel = {
+    queued: 'في قائمة الانتظار',
+    snapshotting: 'يتم حفظ نقطة استعادة آمنة',
+    processing: 'يتم تنظيف البيانات على دفعات',
+    completed: 'اكتمل التنظيف',
+    failed: 'توقفت العملية وتحتاج استئنافاً',
+    cancelled: 'أُلغيت العملية',
+  }[cleanseOperation?.status] || '';
+  const cleanseProgressRows = cleanseOperation?.status === 'snapshotting'
+    ? (cleanseOperation.snapshot_processed_rows || 0)
+    : (cleanseOperation?.processed_rows || 0);
+  const cleanseProgressPrefix = cleanseOperation?.status === 'snapshotting'
+    ? 'تم حفظ نقطة استعادة لـ'
+    : 'تمت معالجة';
+  const cleanseTotalRows = cleanseOperation?.total_rows || 0;
+  // المصدر الأدق للتقدم هو عدد السجلات المنجزة؛ بهذه الطريقة لا تظهر نسبة مخالفة للعداد أثناء حفظ نقطة الاستعادة.
+  const cleanseProgressPercent = cleanseTotalRows > 0
+    ? Math.min(100, Math.round((cleanseProgressRows / cleanseTotalRows) * 100))
+    : Math.min(100, Math.max(0, Number(cleanseOperation?.progress_percent) || 0));
+
   return (
-    <div className="flex flex-col h-[700px] bg-white border border-[#E8E5D9] rounded-2xl relative overflow-hidden shadow-sm">
+    <section className="flex h-[clamp(32rem,calc(100dvh-12rem),48rem)] min-h-[32rem] flex-col overflow-hidden rounded-2xl border border-[#E4DDD3] bg-white shadow-sm" aria-label="استكشاف بيانات الورقة">
 
       {/* Header & Tools Area */}
       <div className="p-5 border-b border-[#E8E5D9] bg-[#FDFBF7] flex flex-col gap-5 shrink-0 z-20 relative">
+        {queryError && (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+            {queryError}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-4">
 
           {/* Search & Filter Toggle */}
@@ -216,7 +409,8 @@ export default function DataExplorer({ documentId }) {
           <div className="flex gap-3 w-full md:w-auto">
             <button
               onClick={() => setShowCleanseModal(true)}
-              className="w-full md:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-[#FDFBF7] border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#2A1A17] rounded-xl font-bold text-sm transition-all shadow-sm"
+              disabled={isCleanseActive}
+              className="w-full md:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-[#FDFBF7] border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37] hover:text-[#2A1A17] rounded-xl font-bold text-sm transition-all shadow-sm disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Wand2 size={16} />
               <span>تنظيف البيانات</span>
@@ -224,14 +418,94 @@ export default function DataExplorer({ documentId }) {
 
             <button
               onClick={handleExport}
-              disabled={actionLoading}
-              className="w-full md:w-auto flex items-center justify-center gap-2 px-5 py-2.5 border border-[#E8E5D9] bg-white text-[#2A1A17] hover:bg-[#F6F4EB] hover:border-[#D4AF37] rounded-xl font-bold text-sm transition-all disabled:opacity-50 shadow-sm"
+              disabled={actionLoading || ['queued', 'processing'].includes(exportOperation?.status)}
+              className="w-full md:w-auto flex items-center justify-center gap-2 px-5 py-2.5 border border-[#E8E5D9] bg-white text-[#2A1A17] hover:bg-[#F6F4EB] hover:border-[#D4AF37] rounded-xl font-bold text-sm transition-all disabled:cursor-not-allowed disabled:opacity-50 shadow-sm"
             >
               {actionLoading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
               <span>تصدير البيانات</span>
             </button>
           </div>
         </div>
+
+        {exportOperation && (
+          <div
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2.5 ${
+              exportOperation.status === 'failed'
+                ? 'border-red-200 bg-red-50'
+                : exportOperation.status === 'completed'
+                ? 'border-emerald-200 bg-emerald-50'
+                : 'border-[#E4DDD3] bg-[#FFFEFC]'
+            }`}
+            aria-live="polite"
+          >
+            <span className={`h-2 w-2 shrink-0 rounded-full ${
+              exportOperation.status === 'failed' ? 'bg-red-500'
+              : exportOperation.status === 'completed' ? 'bg-emerald-500'
+              : 'animate-pulse bg-[#C99A12]'
+            }`} aria-hidden="true" />
+            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-[#3B2A25]">
+              <span className="ml-2 rounded-md bg-[#EEE8DB] px-1.5 py-1 text-[11px] font-bold text-[#62544A]">تصدير</span>
+              {exportOperation.status === 'queued' ? 'في قائمة الانتظار'
+                : exportOperation.status === 'processing' ? 'يتم إنشاء ملف Excel في الخلفية'
+                : exportOperation.status === 'completed' ? `جاهز للتنزيل: ${exportOperation.file_name || 'export.xlsx'}`
+                : (exportOperation.error_message || 'تعذر إنشاء الملف.')}
+            </p>
+            {exportOperation.status === 'completed' ? (
+              <button onClick={handleDownloadExport} className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3 text-xs font-bold text-[#2A1A17] transition-colors hover:bg-[#B8941F]">
+                <Download size={14} /> تنزيل
+              </button>
+            ) : exportOperation.status === 'failed' ? (
+              <button onClick={handleExport} disabled={actionLoading} className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3 text-xs font-bold text-[#2A1A17] transition-colors hover:bg-[#B8941F] disabled:opacity-50">
+                {actionLoading && <Loader2 size={14} className="animate-spin" />} إعادة المحاولة
+              </button>
+            ) : (
+              <span className="text-[11px] font-medium text-[#78695F]">تابع عملك بأمان</span>
+            )}
+            <button onClick={() => setExportOperation(null)} className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78695F] transition-colors hover:bg-black/5" aria-label="إخفاء حالة التصدير" title="إخفاء">
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
+        {cleanseOperation && (
+          <div
+            className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2.5 ${
+              cleanseOperation.status === 'failed'
+                ? 'border-red-200 bg-red-50'
+                : cleanseOperation.status === 'completed'
+                ? 'border-emerald-200 bg-emerald-50'
+                : 'border-[#E4DDD3] bg-[#FFFEFC]'
+            }`}
+            aria-live="polite"
+          >
+            <span className={`h-2 w-2 shrink-0 rounded-full ${
+              cleanseOperation.status === 'failed' ? 'bg-red-500'
+              : cleanseOperation.status === 'completed' ? 'bg-emerald-500'
+              : 'animate-pulse bg-[#C99A12]'
+            }`} aria-hidden="true" />
+            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-[#3B2A25]">
+              <span className="ml-2 rounded-md bg-[#EEE8DB] px-1.5 py-1 text-[11px] font-bold text-[#62544A]">تنظيف</span>
+              {cleanseStatusLabel} · {cleanseProgressPrefix} {cleanseProgressRows.toLocaleString()} من {cleanseTotalRows.toLocaleString()} سجل
+              {cleanseOperation.affected_rows > 0 && ` · تم تعديل ${cleanseOperation.affected_rows.toLocaleString()} سجل`}
+            </p>
+            {cleanseOperation.status !== 'failed' && (
+              <div className="flex shrink-0 items-center gap-2" aria-label={`تقدم التنظيف ${cleanseProgressPercent}%`}>
+                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#E4DDD3] sm:w-28" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={cleanseProgressPercent}>
+                  <div className={`h-full transition-all duration-500 ${cleanseOperation.status === 'completed' ? 'bg-emerald-500' : 'bg-[#C99A12]'}`} style={{ width: `${cleanseProgressPercent}%` }} />
+                </div>
+                <span className="w-9 text-left text-xs font-bold text-[#62544A]" dir="ltr">{cleanseProgressPercent}%</span>
+              </div>
+            )}
+            {cleanseOperation.status === 'failed' && (
+              <button onClick={handleResumeCleanse} disabled={isResumingCleanse} className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#D4AF37] px-3 text-xs font-bold text-[#2A1A17] transition-colors hover:bg-[#B8941F] disabled:opacity-50">
+                {isResumingCleanse && <Loader2 size={14} className="animate-spin" />} استئناف
+              </button>
+            )}
+            <button onClick={() => setCleanseOperation(null)} className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#78695F] transition-colors hover:bg-black/5" aria-label="إخفاء حالة التنظيف" title="إخفاء">
+              <X size={16} />
+            </button>
+          </div>
+        )}
 
         {/* Query Builder (Filters) */}
         {showFilters && (
@@ -240,7 +514,8 @@ export default function DataExplorer({ documentId }) {
               <h4 className="text-sm font-bold text-[#2A1A17]">شروط التصفية</h4>
               <button
                 onClick={addFilter}
-                className="flex items-center gap-1.5 font-bold text-xs text-[#D4AF37] hover:text-[#B8941F] transition-colors bg-[#F6F4EB] px-3 py-1.5 rounded-lg"
+                disabled={columns.length === 0}
+                className="flex items-center gap-1.5 font-bold text-xs text-[#D4AF37] hover:text-[#B8941F] transition-colors bg-[#F6F4EB] px-3 py-1.5 rounded-lg disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus size={14} /> إضافة شرط
               </button>
@@ -298,7 +573,7 @@ export default function DataExplorer({ documentId }) {
       </div>
 
       {/* Ledger Table Area */}
-      <div className="flex-1 overflow-auto bg-white relative">
+      <div className="scrollbar-subtle relative flex-1 overflow-auto bg-white" tabIndex="0" aria-label="جدول البيانات، اسحب أفقياً لرؤية أعمدة إضافية">
         {loading && (
           <div className="absolute inset-0 bg-white/70 backdrop-blur-sm flex flex-col items-center justify-center z-10 transition-all gap-3">
             <Loader2 className="animate-spin text-[#D4AF37]" size={36} strokeWidth={2.5} />
@@ -306,14 +581,13 @@ export default function DataExplorer({ documentId }) {
           </div>
         )}
 
-        <table className="w-full text-right text-sm border-collapse">
+        <table className="min-w-max w-full border-collapse text-right text-sm">
+          <caption className="sr-only">جدول بيانات قابل للتمرير أفقياً عند وجود أعمدة إضافية</caption>
           <thead className="sticky top-0 z-10 bg-[#FDFBF7] text-[#8D7B68]">
             <tr>
-              <th className="px-5 py-3 border-b border-[#E8E5D9] whitespace-nowrap font-bold text-xs">
-                #
-              </th>
+              <th scope="col" className="sticky right-0 z-20 border-b border-[#E4DDD3] bg-[#FDFBF7] px-5 py-3 text-xs font-bold whitespace-nowrap">#</th>
               {columns.map((col, idx) => (
-                <th key={idx} className="px-5 py-3 border-b border-[#E8E5D9] whitespace-nowrap font-bold text-xs text-left" dir="ltr">
+                <th key={idx} scope="col" className="border-b border-[#E4DDD3] px-5 py-3 text-left text-xs font-bold whitespace-nowrap" dir="ltr">
                   {col}
                 </th>
               ))}
@@ -323,8 +597,8 @@ export default function DataExplorer({ documentId }) {
             {data.length > 0 ? data.map((row, index) => {
               const rowData = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;
               return (
-                <tr key={row.id} className="hover:bg-[#F6F4EB]/50 transition-colors">
-                  <td className="px-5 py-3 font-medium text-[#8D7B68] text-xs">
+                <tr key={row.id} className="group transition-colors hover:bg-[#F5F1E9]/70">
+                  <td className="sticky right-0 z-10 border-l border-[#E4DDD3] bg-white px-5 py-3 text-xs font-bold text-[#62544A] group-hover:bg-[#F5F1E9]">
                     {((page - 1) * 15) + index + 1}
                   </td>
                   {columns.map((col, idx) => (
@@ -346,7 +620,7 @@ export default function DataExplorer({ documentId }) {
       </div>
 
       {/* Pagination Footer */}
-      <div className="p-4 border-t border-[#E8E5D9] bg-[#FDFBF7] flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0 relative z-20">
+      <footer className="relative z-20 flex shrink-0 flex-col items-center justify-between gap-4 border-t border-[#E4DDD3] bg-[#FCFBF8] p-4 sm:flex-row">
         <span className="text-xs font-bold text-[#8D7B68]">
           إجمالي السجلات: {(totalRecords || 0).toLocaleString()}
         </span>
@@ -355,24 +629,26 @@ export default function DataExplorer({ documentId }) {
           <button
             onClick={() => setPage(p => Math.max(1, p - 1))}
             disabled={page === 1}
-            className="p-1.5 border border-[#E8E5D9] bg-white text-[#8D7B68] rounded-lg disabled:opacity-40 disabled:hover:bg-white hover:bg-[#F6F4EB] transition-colors shadow-sm"
+            className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E4DDD3] bg-white text-[#62544A] shadow-sm transition-colors hover:bg-[#F5F1E9] disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="الصفحة السابقة"
           >
             <ChevronRight size={18} />
           </button>
 
-          <span className="px-4 py-1.5 border border-[#E8E5D9] rounded-lg font-bold text-xs bg-white text-[#2A1A17] shadow-sm">
-            {page} / {totalPages}
+          <span className="rounded-xl border border-[#E4DDD3] bg-white px-4 py-3 text-xs font-bold text-[#241815] shadow-sm">
+            الصفحة {page.toLocaleString('ar-SA')} من {totalPages.toLocaleString('ar-SA')}
           </span>
 
           <button
             onClick={() => setPage(p => Math.min(totalPages, p + 1))}
             disabled={page === totalPages}
-            className="p-1.5 border border-[#E8E5D9] bg-white text-[#8D7B68] rounded-lg disabled:opacity-40 disabled:hover:bg-white hover:bg-[#F6F4EB] transition-colors shadow-sm"
+            className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[#E4DDD3] bg-white text-[#62544A] shadow-sm transition-colors hover:bg-[#F5F1E9] disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="الصفحة التالية"
           >
             <ChevronLeft size={18} />
           </button>
         </div>
-      </div>
+      </footer>
 
       {/* Data Cleansing Modal */}
       {showCleanseModal && (
@@ -460,6 +736,6 @@ export default function DataExplorer({ documentId }) {
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

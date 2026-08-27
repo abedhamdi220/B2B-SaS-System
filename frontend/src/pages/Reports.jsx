@@ -1,14 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Archive, ArrowLeft, FileClock, FileText, Loader2, Plus, RefreshCw, Search, X } from 'lucide-react';
 import api from '../api/axios';
-import {
-  Search,
-  FileText,
-  ArrowLeft,
-  Loader2,
-  Plus,
-  Calendar
-} from 'lucide-react';
+
+const formatDate = (dateValue) => new Intl.DateTimeFormat('ar-SA', {
+  day: 'numeric', month: 'short', year: 'numeric',
+}).format(new Date(dateValue));
 
 export default function Reports() {
   const [reports, setReports] = useState([]);
@@ -16,176 +13,77 @@ export default function Reports() {
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    const fetchReports = async () => {
-      try {
-        setLoading(true);
-
-        const response = await api.get('/reports');
-        const fetchedData = response.data?.data || response.data || response;
-
-        setReports(Array.isArray(fetchedData) ? fetchedData : []);
-      } catch (err) {
-        setError(err.sanitizedMessage || 'حدث خطأ أثناء جلب التقارير.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchReports();
+  const fetchReports = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await api.get('/reports');
+      const fetchedData = response.data?.data || response.data || response;
+      setReports(Array.isArray(fetchedData) ? fetchedData : []);
+    } catch (err) {
+      setError(err.sanitizedMessage || 'تعذر تحميل التقارير. تحقق من الاتصال ثم أعد المحاولة.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const filteredReports = reports.filter((report) =>
-    report.title.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  useEffect(() => {
+    fetchReports();
+  }, [fetchReports]);
+
+  const filteredReports = useMemo(() => {
+    const normalizedQuery = searchQuery.trim().toLocaleLowerCase('ar-SA');
+    if (!normalizedQuery) return reports;
+    return reports.filter((report) => report.title?.toLocaleLowerCase('ar-SA').includes(normalizedQuery));
+  }, [reports, searchQuery]);
+
+  const isSearching = searchQuery.trim().length > 0;
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
-      {/* Header & Search Area */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 pb-6 border-b border-[#E8E5D9] mb-8">
+    <div className="space-y-7 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <header className="flex flex-col gap-5 border-b border-[#E4DDD3] pb-7 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl md:text-4xl font-bold text-[#2A1A17] mb-2">
-            الأرشيف
-          </h1>
-          <p className="text-[#8D7B68] font-medium text-sm">
-            سجل التقارير التحليلية • {reports.length} ملف
-          </p>
+          <p className="text-sm font-bold text-[#7A5A00]">مساحة العمل</p>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#241815] md:text-4xl">التقارير</h1>
+          <p className="mt-3 text-sm leading-6 text-[#62544A]">ابحث في ملفاتك، تابع المعالجة، وافتح التقارير الجاهزة للاستكشاف.</p>
         </div>
+        <Link to="/upload" className="button-primary focus-ring w-full shrink-0 sm:w-auto"><Plus size={18} aria-hidden="true" />رفع ملف جديد</Link>
+      </header>
 
-        <div className="w-full md:w-96 relative group">
-          <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-[#8D7B68] group-focus-within:text-[#D4AF37] transition-colors z-10">
-            <Search size={18} />
-          </div>
-
-          <input
-            type="text"
-            placeholder="البحث في السجلات..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white border border-[#E8E5D9] rounded-xl py-3 pr-11 pl-4 font-medium text-sm text-[#2A1A17] focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]/50 outline-none transition-all placeholder:text-[#8D7B68]/60 shadow-sm"
-          />
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" aria-label="البحث في التقارير">
+        <p className="text-sm font-semibold text-[#62544A]">{reports.length.toLocaleString('ar-SA')} {reports.length === 1 ? 'تقرير' : 'تقارير'} في الأرشيف</p>
+        <div className="relative w-full sm:max-w-sm">
+          <Search className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#62544A]" size={18} aria-hidden="true" />
+          <input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="ابحث باسم الملف أو التقرير" className="focus-ring min-h-12 w-full rounded-xl border border-[#D7CFC3] bg-white py-3 pl-11 pr-11 text-sm font-medium text-[#241815] shadow-sm placeholder:text-[#62544A]/70 focus:border-[#7A5A00]" aria-label="البحث في التقارير" />
+          {isSearching && <button type="button" onClick={() => setSearchQuery('')} className="focus-ring absolute left-2 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-[#62544A] hover:bg-[#F5F1E9] hover:text-[#241815]" aria-label="مسح البحث"><X size={17} aria-hidden="true" /></button>}
         </div>
-      </div>
+      </section>
 
-      {/* State Handlers */}
       {loading ? (
-        <div className="py-24 flex flex-col items-center justify-center gap-4 text-[#D4AF37]">
-          <Loader2 className="animate-spin" size={36} strokeWidth={2} />
-          <p className="font-medium text-sm text-[#8D7B68]">
-            جاري سحب السجلات...
-          </p>
-        </div>
+        <div className="flex min-h-[45vh] flex-col items-center justify-center gap-4" role="status" aria-live="polite"><Loader2 className="animate-spin text-[#7A5A00]" size={36} aria-hidden="true" /><p className="text-sm font-semibold text-[#62544A]">جارٍ تحميل التقارير…</p></div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-100 rounded-2xl p-6 flex items-start gap-4 shadow-sm">
-          <div>
-            <h4 className="font-bold text-red-800 text-lg mb-1">
-              فشل في المزامنة
-            </h4>
-            <p className="text-sm font-medium text-red-700/80">
-              {error}
-            </p>
-          </div>
-        </div>
+        <section className="surface-card mx-auto max-w-xl p-8 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-[#B42318]"><RefreshCw size={22} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">تعذر تحميل التقارير</h2><p className="mt-2 text-sm leading-6 text-[#62544A]">{error}</p><button type="button" onClick={fetchReports} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button></section>
+      ) : reports.length === 0 ? (
+        <section className="surface-card px-6 py-16 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F1E9] text-[#7A5A00]"><Archive size={27} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">لا توجد تقارير بعد</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#62544A]">ارفع ملف CSV أو Excel، وسننشئ تقريراً يمكنك استكشافه عند اكتمال المعالجة.</p><Link to="/upload" className="button-primary focus-ring mt-6"><Plus size={17} aria-hidden="true" />رفع أول ملف</Link></section>
       ) : filteredReports.length === 0 ? (
-        <div className="py-20 text-center flex flex-col items-center bg-white border border-[#E8E5D9] rounded-2xl shadow-sm">
-          <div className="w-20 h-20 bg-[#F6F4EB] rounded-full flex items-center justify-center text-[#D4AF37] mb-6">
-            <Search size={32} />
-          </div>
-          <h3 className="text-xl font-bold text-[#2A1A17] mb-2">
-            لا توجد سجلات مطابقة
-          </h3>
-          <p className="text-[#8D7B68] text-sm max-w-md mx-auto leading-relaxed mb-8">
-            لم نتمكن من العثور على أي بيانات تطابق معايير البحث الخاصة بك، أو
-            لم تقم برفع أي ملفات حتى الآن.
-          </p>
-
-          <Link
-            to="/upload"
-            className="bg-[#D4AF37] text-[#2A1A17] px-6 py-3 rounded-xl font-bold text-sm hover:bg-[#B8941F] transition-all shadow-md shadow-[#D4AF37]/20 flex items-center gap-2"
-          >
-            <Plus size={16} />
-            <span>إدراج ملف جديد</span>
-          </Link>
-        </div>
+        <section className="surface-card px-6 py-16 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F1E9] text-[#7A5A00]"><Search size={27} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">لا توجد نتائج مطابقة</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#62544A]">لم نجد تقريراً باسم «{searchQuery}». جرّب كلمة أخرى أو امسح البحث لعرض كل التقارير.</p><button type="button" onClick={() => setSearchQuery('')} className="button-secondary focus-ring mt-6"><X size={17} aria-hidden="true" />مسح البحث</button></section>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="قائمة التقارير">
           {filteredReports.map((report) => {
-            // [UX Improvement]: فحص حالة المعالجة لمنع الدخول لتقرير غير مكتمل
-            const isProcessing = report.status === 'processing' || report.document?.status === 'processing';
-
-            return isProcessing ? (
-              <div
-                key={report.id}
-                className="group bg-white/60 border border-[#E8E5D9] rounded-2xl flex flex-col justify-between min-h-[200px] overflow-hidden cursor-not-allowed opacity-80"
-              >
-                <div className="p-6 flex-1 flex flex-col">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="bg-gray-50 text-[#8D7B68] p-3 rounded-xl opacity-70">
-                      <FileText size={24} strokeWidth={1.5} />
-                    </div>
-                    {/* شارة المعالجة */}
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-[#D4AF37] bg-[#FDFBF7] px-3 py-1.5 rounded-lg border border-[#D4AF37]/30">
-                      <Loader2 size={12} className="animate-spin" />
-                      قيد المعالجة
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-bold text-[#2A1A17] leading-snug line-clamp-2">
-                    {report.title}
-                  </h3>
-                </div>
-
-                <div className="p-5 bg-gray-50/50 border-t border-[#E8E5D9] flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-[#8D7B68]" dir="ltr">
-                    <Calendar size={14} />
-                    {new Date(report.created_at).toLocaleDateString('en-GB', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                  </span>
-                  <span className="text-[11px] font-bold text-[#8D7B68]">
-                    يرجى الانتظار...
-                  </span>
-                </div>
+            const isProcessing = ['queued', 'processing', 'uploading'].includes(report.status) || ['queued', 'processing', 'uploading'].includes(report.document?.status);
+            const cardContent = <>
+              <div className="flex items-start justify-between gap-4">
+                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isProcessing ? 'bg-amber-50 text-amber-700' : 'bg-[#F5F1E9] text-[#7A5A00]'}`}>
+                  {isProcessing ? <Loader2 className="animate-spin" size={21} aria-hidden="true" /> : <FileText size={21} aria-hidden="true" />}
+                </span>
+                <span className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${isProcessing ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>{isProcessing ? 'قيد المعالجة' : 'جاهز'}</span>
               </div>
-            ) : (
-              <Link
-                key={report.id}
-                to={`/reports/${report.id}`}
-                className="group bg-white border border-[#E8E5D9] rounded-2xl flex flex-col justify-between hover:border-[#D4AF37] hover:shadow-md transition-all duration-300 min-h-[200px] overflow-hidden"
-              >
-                <div className="p-6 flex-1 flex flex-col">
-                  <div className="flex justify-between items-start mb-4">
-                    <div className="bg-[#F6F4EB] text-[#D4AF37] p-3 rounded-xl">
-                      <FileText size={24} strokeWidth={1.5} />
-                    </div>
-                    <span className="text-xs font-bold text-[#8D7B68] bg-[#FDFBF7] px-3 py-1.5 rounded-lg border border-[#E8E5D9]">
-                      محفوظ
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-bold text-[#2A1A17] leading-snug line-clamp-2">
-                    {report.title}
-                  </h3>
-                </div>
-
-                <div className="p-5 bg-[#FDFBF7] border-t border-[#E8E5D9] flex items-center justify-between group-hover:bg-[#F6F4EB] transition-colors">
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-[#8D7B68]" dir="ltr">
-                    <Calendar size={14} />
-                    {new Date(report.created_at).toLocaleDateString('en-GB', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                  </span>
-                  <ArrowLeft
-                    size={18}
-                    className="text-[#D4AF37] rtl-flip transform group-hover:-translate-x-1 transition-transform"
-                  />
-                </div>
-              </Link>
-            );
+              <div className="mt-6"><h2 className="line-clamp-2 text-lg font-extrabold leading-7 text-[#241815]">{report.title}</h2><p className="mt-2 text-sm leading-6 text-[#62544A]">{isProcessing ? 'نعالج الملف الآن. حدّث الحالة خلال لحظات.' : 'افتح التقرير لمراجعة الملخص والبيانات والرؤى.'}</p></div>
+              <div className="mt-6 flex items-center justify-between border-t border-[#E4DDD3] pt-4 text-xs font-bold text-[#62544A]"><span>{formatDate(report.created_at)}</span><span className="flex items-center gap-1.5 text-[#7A5A00]">{isProcessing ? 'تحديث الحالة' : 'فتح التقرير'} <ArrowLeft className="rtl-flip" size={15} aria-hidden="true" /></span></div>
+            </>;
+            return isProcessing ? <button key={report.id} type="button" onClick={fetchReports} className="focus-ring surface-card min-h-[236px] p-6 text-right transition-colors hover:bg-[#FCFBF8]">{cardContent}</button> : <Link key={report.id} to={`/reports/${report.id}`} className="focus-ring surface-card min-h-[236px] p-6 transition-colors hover:border-[#CDBEAB] hover:bg-[#FCFBF8] hover:shadow-md">{cardContent}</Link>;
           })}
-        </div>
+        </section>
       )}
     </div>
   );

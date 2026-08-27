@@ -1,8 +1,7 @@
 import axios from 'axios';
 
-// [تعديل أمني ومعماري]: استخدام متغيرات البيئة الخاصة بـ Vite لمنع تسريب مسارات السيرفر في الكود المصدري
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api',
+    baseURL: process.env.REACT_APP_API_BASE_URL || '/api',
     headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',

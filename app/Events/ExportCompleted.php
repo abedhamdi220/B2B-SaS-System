@@ -15,17 +15,16 @@ class ExportCompleted implements ShouldBroadcast
     public function __construct(
         public int $userId,
         public int $sheetId,
-        public string $downloadUrl
+        public string $downloadUrl,
+        public string $fileName
     ) {}
 
-   
     public function broadcastOn(): array
     {
         return [
-            new PrivateChannel('user.' . $this->userId),
+            new PrivateChannel('user.'.$this->userId),
         ];
     }
-
 
     public function broadcastAs(): string
     {

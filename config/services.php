@@ -13,13 +13,12 @@ return [
     | a conventional file to locate the various service credentials.
     |
     */
-'gemini' => [
-        'key' => env('GEMINI_API_KEY'),
-    ],
     'ai' => [
-        'key' => env('AI_API_KEY'),
-        'base_url' => env('AI_BASE_URL', 'https://openrouter.ai/api/v1/chat/completions'),
-        'model' => env('AI_MODEL', 'meta-llama/llama-3-8b-instruct:free'),
+        'key' => env('GEMINI_API_KEY'),
+        'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+        // Optional absolute path to a current PEM CA bundle, useful for local PHP on Windows.
+        'ca_bundle' => env('GEMINI_CA_BUNDLE'),
     ],
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),

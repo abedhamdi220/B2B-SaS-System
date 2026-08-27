@@ -40,7 +40,18 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 660),
+            'after_commit' => false,
+        ],
+
+        // Short, isolated work units for data cleansing. Its retry window exceeds
+        // the job timeout, preventing a second worker from processing a batch twice.
+        'cleaning' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'jobs'),
+            'queue' => env('CLEANING_QUEUE', 'cleaning'),
+            'retry_after' => (int) env('CLEANING_QUEUE_RETRY_AFTER', 120),
             'after_commit' => false,
         ],
 

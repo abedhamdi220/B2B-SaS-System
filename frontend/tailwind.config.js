@@ -20,6 +20,8 @@ module.exports = {
         kandura: {
           gold: '#D4AF37',
           goldDark: '#B8941F',
+          goldAccessible: '#7A5A00',
+          goldAccessibleHover: '#5C4500',
           brown: '#3E2723',
           brownDark: '#2A1A17'
         },

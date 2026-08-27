@@ -8,19 +8,16 @@ use App\Models\Report;
 use App\Models\SheetData;
 use App\Services\AnalysisService;
 use App\Traits\ApiResponse;
-use Illuminate\Http\Request;
 use Exception;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 class ReportController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private AnalysisService $analysisService)
-    {
-    }
-
+    public function __construct(private AnalysisService $analysisService) {}
 
     public function index(Request $request)
     {
@@ -38,7 +35,7 @@ class ReportController extends Controller
         $document = Document::where('user_id', $request->user()->id)->findOrFail($documentId);
 
         $firstSheet = $document->sheets()->first();
-        if (!$firstSheet) {
+        if (! $firstSheet) {
             return $this->errorResponse('لا توجد شيتات في هذا الملف.', 404);
         }
 
@@ -74,18 +71,22 @@ class ReportController extends Controller
                 $request->config ?? []
             );
 
-            Cache::forget('user_reports_summary_' . $request->user()->id);
+            Cache::forget('user_reports_summary_'.$request->user()->id);
 
             return $this->successResponse($report, 'تم إنشاء التقرير بنجاح.', 201);
         } catch (Exception $e) {
-            Log::error('Report Generation Failed: ' . $e->getMessage(), ['document_id' => $documentId]);
+            Log::error('Report Generation Failed: '.$e->getMessage(), ['document_id' => $documentId]);
+
             return $this->errorResponse('حدث خطأ داخلي أثناء تحليل البيانات وتوليد التقرير.', 500);
         }
     }
 
     public function show(Request $request, $reportId)
     {
-        $report = Report::where('user_id', $request->user()->id)->findOrFail($reportId);
+        $report = Report::where('user_id', $request->user()->id)
+            ->with('document.sheets:id,document_id,sheet_name')
+            ->findOrFail($reportId);
+
         return $this->successResponse($report);
     }
 
@@ -93,7 +94,7 @@ class ReportController extends Controller
     {
         try {
             $userId = $request->user()->id;
-            $cacheKey = 'user_reports_summary_' . $userId;
+            $cacheKey = 'user_reports_summary_'.$userId;
 
             $summaryData = Cache::remember($cacheKey, now()->addMinutes(15), function () use ($userId) {
                 return $this->analysisService->getUserReportsSummary($userId);
@@ -101,7 +102,8 @@ class ReportController extends Controller
 
             return $this->successResponse($summaryData, 'تم جلب ملخص التقارير بنجاح.');
         } catch (Exception $e) {
-            Log::error('Reports Summary Fetch Failed: ' . $e->getMessage(), ['user_id' => $request->user()->id]);
+            Log::error('Reports Summary Fetch Failed: '.$e->getMessage(), ['user_id' => $request->user()->id]);
+
             return $this->errorResponse('تعذر جلب بيانات الملخص في الوقت الحالي.', 500);
         }
     }

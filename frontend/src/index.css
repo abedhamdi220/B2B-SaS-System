@@ -3,40 +3,119 @@
 @tailwind utilities;
 
 @layer base {
-:root {
-/* ألوان دافئة ومريحة للعين /
---background: #FDFBF7; / لون كريمي ناعم جداً للراحة النفسية /
---foreground: #2A1A17; / بني عميق ومريح بدلاً من الأسود القاسي */
---muted: #8D7B68;
+  :root {
+    --background: #FAF8F3;
+    --foreground: #241815;
+    --card: #FFFFFF;
+    --card-foreground: #241815;
+    --popover: #FFFFFF;
+    --popover-foreground: #241815;
+    --primary: #241815;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F2EEE6;
+    --secondary-foreground: #241815;
+    --muted: #62544A;
+    --muted-foreground: #62544A;
+    --accent: #7A5A00;
+    --accent-foreground: #FFFFFF;
+    --destructive: #B42318;
+    --destructive-foreground: #FFFFFF;
+    --border: #E4DDD3;
+    --input: #E4DDD3;
+    --ring: #8A6500;
+    --radius: 0.75rem;
+  }
 
-/* الذهبي كطابع فخامة غير مزعج */
---accent: #D4AF37;
+  html {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: 'Tajawal', 'Noto Kufi Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    text-rendering: optimizeLegibility;
+  }
 
+  body {
+    min-height: 100vh;
+    background-color: var(--background);
+    color: var(--foreground);
+    @apply antialiased;
+  }
 
+  button,
+  [role='button'],
+  a,
+  input,
+  textarea,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--ring) !important;
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: #F4E6A6;
+    color: var(--foreground);
+  }
 }
 
-body {
-background-color: var(--background);
-color: var(--foreground);
-@apply antialiased;
-font-family: 'Tajawal', system-ui, sans-serif;
-}
+@layer components {
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#8A6500]/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F3];
+  }
 
-*:focus-visible {
-@apply outline-none;
-}
+  .surface-card {
+    @apply rounded-2xl border border-[#E4DDD3] bg-white shadow-sm;
+  }
+
+  .button-primary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#241815] px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#3E2723] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .button-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#D7CFC3] bg-white px-5 py-3 text-sm font-bold text-[#241815] shadow-sm transition-colors hover:bg-[#F5F1E9] disabled:cursor-not-allowed disabled:opacity-50;
+  }
 }
 
 @layer utilities {
-/* تأثيرات زجاجية ناعمة */
-.glass-panel {
-background: rgba(253, 251, 247, 0.8);
-backdrop-filter: blur(12px);
-border: 1px solid rgba(212, 175, 55, 0.2);
-}
+  .glass-panel {
+    background: rgb(250 248 243 / 88%);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgb(122 90 0 / 18%);
+  }
 
-/* حقول إدخال أنيقة وراقية - تم تصحيح الألوان والشفافية هنا */
-.elegant-input {
-@apply w-full bg-transparent border-b border-[#2A1A17]/20 py-3 text-[#2A1A17] transition-all duration-300 focus:border-[#D4AF37] focus:ring-0 placeholder:text-[#8D7B68]/50;
-}
+  .elegant-input {
+    @apply w-full min-h-11 border-b border-[#B8AB9D] bg-transparent py-3 text-[#241815] transition-colors placeholder:text-[#62544A]/70 focus:border-[#7A5A00] focus:ring-0;
+  }
+
+  .rtl-flip {
+    transform: scaleX(-1);
+  }
+
+  .scrollbar-subtle {
+    scrollbar-color: #CDBEAB transparent;
+    scrollbar-width: thin;
+  }
+
+  .scrollbar-subtle::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .scrollbar-subtle::-webkit-scrollbar-thumb {
+    background: #CDBEAB;
+    border-radius: 999px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }

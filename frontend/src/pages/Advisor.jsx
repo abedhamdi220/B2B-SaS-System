@@ -1,6 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, Bot, Lightbulb, Loader2, RefreshCw, Send, ShieldCheck, User } from 'lucide-react';
 import api from '../api/axios';
-import { Send, AlertCircle, Loader2, Terminal, User } from 'lucide-react';
+
+const suggestions = [
+  'ما أهم الأنماط التي أحتاج إلى مراجعتها؟',
+  'هل توجد قيم شاذة أو بيانات ناقصة؟',
+  'اقترح خطوات عملية لتحسين جودة البيانات.',
+];
 
 export default function Advisor({ documentId, isEmbedded = false }) {
   const [chatId, setChatId] = useState(null);
@@ -8,193 +14,147 @@ export default function Advisor({ documentId, isEmbedded = false }) {
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [isInitializing, setIsInitializing] = useState(true);
-  const [globalError, setGlobalError] = useState(null);
-
+  const [initializationError, setInitializationError] = useState(null);
+  const [lastFailedQuestion, setLastFailedQuestion] = useState(null);
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
   useEffect(() => {
     scrollToBottom();
   }, [messages, isTyping]);
 
-  useEffect(() => {
-    const initChat = async () => {
-      try {
-        setIsInitializing(true);
-
-        const res = await api.post('/ai/chats', {
-          title: documentId ? 'استشارة تحليل الملف' : 'استشارة عامة',
-          document_id: documentId || null
-        });
-
-        const chatData = res.data || res;
-        setChatId(chatData.id);
-
-        if (chatData.messages && chatData.messages.length > 0) {
-          setMessages(chatData.messages);
-        } else {
-          setMessages([{
-            role: 'assistant',
-            content: documentId
-              ? 'تم الاتصال بنجاح. لقد قمت بقراءة وفهرسة بيانات التقرير الحالي. يمكنك البدء بطرح استفساراتك حول القيم الشاذة، الأنماط، أو الاتجاهات.'
-              : 'النظام جاهز. المستشار الذكي متصل. يرجى إدخال استفسارك التحليلي.'
-          }]);
-        }
-      } catch (error) {
-        setGlobalError(error.sanitizedMessage || 'فشل في الاتصال بمحرك الذكاء الاصطناعي.');
-      } finally {
-        setIsInitializing(false);
-      }
-    };
-
-    initChat();
+  const initializeChat = useCallback(async () => {
+    try {
+      setIsInitializing(true);
+      setInitializationError(null);
+      setChatId(null);
+      const response = await api.post('/ai/chats', {
+        title: documentId ? 'استشارة حول تقرير' : 'استشارة عامة',
+        document_id: documentId || null,
+      });
+      const chatData = response.data || response;
+      setChatId(chatData.id);
+      setMessages(chatData.messages?.length ? chatData.messages : [{
+        role: 'assistant',
+        content: documentId
+          ? 'أنا جاهز لمساعدتك في فهم هذا التقرير. اسأل عن الأنماط أو القيم الناقصة أو النقاط التي تستحق المراجعة.'
+          : 'أنا جاهز لمساعدتك في تنظيم أسئلتك التحليلية. ابدأ بسؤال محدد عن بياناتك أو تقريرك.',
+      }]);
+    } catch (error) {
+      setInitializationError(error.sanitizedMessage || 'تعذر بدء جلسة المستشار الآن. يمكنك إعادة المحاولة بعد التحقق من الاتصال.');
+    } finally {
+      setIsInitializing(false);
+    }
   }, [documentId]);
 
-  const handleSend = async () => {
-    if (!input.trim() || !chatId || isTyping) return;
+  useEffect(() => {
+    initializeChat();
+  }, [initializeChat]);
 
-    const userMsg = input.trim();
+  const askQuestion = async (question) => {
+    const userQuestion = question.trim();
+    if (!userQuestion || !chatId || isTyping) return;
+
     setInput('');
-    setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
+    setLastFailedQuestion(null);
+    setMessages((current) => [...current, { role: 'user', content: userQuestion }]);
     setIsTyping(true);
-    setGlobalError(null);
 
     try {
-      const response = await api.post(`/ai/chats/${chatId}/ask`, { question: userMsg });
+      const response = await api.post(`/ai/chats/${chatId}/ask`, { question: userQuestion });
       const answer = response.data?.answer || response.answer;
-      setMessages(prev => [...prev, { role: 'assistant', content: answer }]);
+      setMessages((current) => [...current, {
+        role: 'assistant',
+        content: answer || 'لم أتلق إجابة قابلة للعرض. حاول صياغة السؤال بصورة أكثر تحديداً.',
+      }]);
     } catch (error) {
-      setMessages(prev => [...prev, {
+      setLastFailedQuestion(userQuestion);
+      setMessages((current) => [...current, {
         role: 'error',
-        content: error.sanitizedMessage || 'تم رصد خطأ أثناء معالجة الطلب.'
+        content: error.sanitizedMessage || 'تعذر إكمال الإجابة الآن. لم يُفقد سؤالك ويمكنك المحاولة مجدداً.',
       }]);
     } finally {
       setIsTyping(false);
     }
   };
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    askQuestion(input);
   };
 
   const containerClasses = isEmbedded
-    ? "flex flex-col h-full relative bg-white rounded-2xl overflow-hidden"
-    : "max-w-5xl mx-auto h-[calc(100vh-6rem)] md:h-[calc(100vh-8rem)] flex flex-col bg-white border border-[#E8E5D9] rounded-2xl shadow-sm relative overflow-hidden";
+    ? 'relative flex h-full flex-col overflow-hidden rounded-2xl bg-white'
+    : 'relative mx-auto flex h-[calc(100vh-9rem)] min-h-[36rem] max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E4DDD3] bg-white shadow-sm';
 
   return (
-    <div className={containerClasses}>
-      {/* Header Area */}
-      <div className="p-5 border-b border-[#E8E5D9] bg-[#FDFBF7] flex flex-col sm:flex-row items-start sm:items-center justify-between shrink-0 z-10 gap-4">
-        <div className="flex items-center gap-3">
-          <div className="bg-[#F6F4EB] text-[#D4AF37] p-3 rounded-xl shrink-0 shadow-sm border border-[#E8E5D9]/50">
-            <Terminal size={20} strokeWidth={2} />
-          </div>
+    <section className={containerClasses} aria-label="المستشار التحليلي">
+      <header className="flex flex-col gap-4 border-b border-[#E4DDD3] bg-[#FCFBF8] p-5 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F5F1E9] text-[#7A5A00]"><Bot size={21} aria-hidden="true" /></span>
           <div>
-            <h2 className="font-bold text-[#2A1A17] text-sm md:text-base flex items-center gap-2">
-              المستشار الذكي
-              {documentId && <span className="text-[10px] bg-[#E8E5D9]/50 text-[#8D7B68] px-2 py-1 rounded-md font-bold">متصل بالتقرير</span>}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2"><h2 className="text-base font-extrabold text-[#241815]">المستشار التحليلي</h2>{documentId && <span className="rounded-full bg-[#F5F1E9] px-2.5 py-1 text-[11px] font-bold text-[#62544A]">مرتبط بالتقرير</span>}</div>
+            <p className="mt-1 text-xs leading-5 text-[#62544A]">يساعدك على صياغة أسئلة وتحليل النتائج. راجع الاستنتاجات قبل اتخاذ قرارات مهمة.</p>
           </div>
         </div>
-        <div className="text-xs font-bold text-[#8D7B68] flex items-center gap-2">
-          الحالة: <span className={isInitializing ? "text-[#D4AF37] animate-pulse" : "text-[#10b981]"}>{isInitializing ? 'جاري الاتصال...' : 'نشط'}</span>
-        </div>
-      </div>
+        <span className={`inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-xs font-extrabold ${isInitializing ? 'bg-amber-50 text-amber-800' : initializationError ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-800'}`}>
+          <span className={`h-2 w-2 rounded-full ${isInitializing ? 'bg-amber-500 animate-pulse' : initializationError ? 'bg-red-600' : 'bg-emerald-600'}`} aria-hidden="true" />
+          {isInitializing ? 'جارٍ بدء الجلسة' : initializationError ? 'الجلسة غير متاحة' : 'الجلسة جاهزة'}
+        </span>
+      </header>
 
-      {/* Global Error Banner */}
-      {globalError && (
-        <div className="m-5 p-4 border border-red-200 bg-red-50 text-red-700 rounded-xl flex items-center gap-3 shrink-0 shadow-sm">
-          <AlertCircle size={20} strokeWidth={2} className="shrink-0" />
-          <span className="font-bold text-sm">{globalError}</span>
+      {initializationError ? (
+        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-[#B42318]"><AlertCircle size={27} aria-hidden="true" /></span>
+          <h3 className="mt-5 text-xl font-extrabold text-[#241815]">تعذر بدء المستشار</h3>
+          <p className="mt-2 max-w-md text-sm leading-6 text-[#62544A]">{initializationError}</p>
+          <button type="button" onClick={initializeChat} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button>
         </div>
+      ) : (
+        <>
+          <div className="scrollbar-subtle flex-1 space-y-5 overflow-y-auto bg-[#FAF8F3] p-5 md:p-7">
+            {isInitializing ? (
+              <div className="flex h-full min-h-64 flex-col items-center justify-center gap-4" role="status" aria-live="polite"><Loader2 className="animate-spin text-[#7A5A00]" size={34} aria-hidden="true" /><span className="text-sm font-semibold text-[#62544A]">جارٍ تجهيز جلسة آمنة…</span></div>
+            ) : (
+              <>
+                {messages.map((message, index) => {
+                  const isUser = message.role === 'user';
+                  const isError = message.role === 'error';
+                  return (
+                    <article key={message.id || `${message.role}-${index}`} className={`flex ${isUser ? 'justify-start' : 'justify-end'}`}>
+                      <div className={`flex max-w-[94%] gap-3 sm:max-w-[82%] ${isUser ? 'flex-row' : 'flex-row-reverse'}`}>
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${isUser ? 'bg-[#241815] text-white' : isError ? 'bg-red-100 text-[#B42318]' : 'bg-white text-[#7A5A00] shadow-sm ring-1 ring-[#E4DDD3]'}`} aria-hidden="true">{isUser ? <User size={17} /> : isError ? <AlertCircle size={17} /> : <Bot size={17} />}</span>
+                        <div className={`rounded-2xl p-4 text-sm leading-7 shadow-sm ${isUser ? 'rounded-tr-sm bg-[#241815] text-white' : isError ? 'rounded-tl-sm border border-red-200 bg-red-50 text-red-800' : 'rounded-tl-sm border border-[#E4DDD3] bg-white text-[#241815]'}`}>
+                          <p className={`mb-1 text-[11px] font-extrabold ${isUser ? 'text-white/70' : isError ? 'text-red-700' : 'text-[#62544A]'}`}>{isUser ? 'أنت' : isError ? 'تعذر إرسال الإجابة' : 'المستشار'}</p>
+                          <p className="whitespace-pre-wrap">{message.content}</p>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+                {messages.length <= 1 && !isTyping && (
+                  <div className="rounded-2xl border border-dashed border-[#D7CFC3] bg-white/70 p-4"><div className="flex items-center gap-2 text-sm font-extrabold text-[#241815]"><Lightbulb size={17} className="text-[#7A5A00]" aria-hidden="true" />أسئلة يمكنك البدء بها</div><div className="mt-3 flex flex-wrap gap-2">{suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => askQuestion(suggestion)} className="focus-ring rounded-lg border border-[#D7CFC3] bg-white px-3 py-2 text-right text-xs font-bold leading-5 text-[#62544A] transition-colors hover:border-[#CDBEAB] hover:text-[#241815]" disabled={!chatId}>{suggestion}</button>)}</div></div>
+                )}
+                {isTyping && <div className="flex justify-end"><div className="flex items-center gap-2 rounded-2xl rounded-tl-sm border border-[#E4DDD3] bg-white px-4 py-3 text-xs font-bold text-[#62544A]"><Loader2 size={15} className="animate-spin text-[#7A5A00]" aria-hidden="true" />جارٍ تحليل السؤال…</div></div>}
+                {lastFailedQuestion && !isTyping && <div className="flex justify-end"><button type="button" onClick={() => askQuestion(lastFailedQuestion)} className="focus-ring button-secondary text-xs"><RefreshCw size={15} aria-hidden="true" />إعادة إرسال السؤال</button></div>}
+              </>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          <form onSubmit={handleSubmit} className="border-t border-[#E4DDD3] bg-white p-4 md:p-5">
+            <label htmlFor="advisor-question" className="sr-only">سؤالك للمستشار التحليلي</label>
+            <div className="flex items-end gap-3">
+              <textarea id="advisor-question" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) handleSubmit(event); }} placeholder="مثال: ما أهم الأنماط أو القيم التي تحتاج إلى مراجعة؟" className="focus-ring min-h-12 flex-1 resize-none rounded-xl border border-[#D7CFC3] bg-[#FCFBF8] p-3 text-sm font-medium leading-6 text-[#241815] placeholder:text-[#62544A]/70 focus:border-[#7A5A00]" disabled={isInitializing || isTyping} rows={2} />
+              <button type="submit" disabled={!input.trim() || isInitializing || isTyping || !chatId} className="button-primary focus-ring min-w-12 px-4" aria-label="إرسال السؤال"><span className="hidden sm:inline">إرسال</span><Send className="rtl-flip" size={18} aria-hidden="true" /></button>
+            </div>
+            <div className="mt-2 flex items-center gap-1.5 text-[11px] leading-5 text-[#62544A]"><ShieldCheck size={13} aria-hidden="true" />اضغط Enter لسطر جديد وCtrl + Enter للإرسال.</div>
+          </form>
+        </>
       )}
-
-      {/* Messages Ledger */}
-      <div className="flex-1 overflow-y-auto p-5 md:p-8 space-y-6 bg-[#FDFBF7] scroll-smooth">
-        {isInitializing && !globalError ? (
-          <div className="flex flex-col items-center justify-center h-full gap-4">
-            <Loader2 className="animate-spin text-[#D4AF37]" size={36} />
-            <span className="font-medium text-sm text-[#8D7B68]">تهيئة محرك الاستنتاج...</span>
-          </div>
-        ) : (
-          messages.map((msg, idx) => {
-            const isUser = msg.role === 'user';
-            const isError = msg.role === 'error';
-
-            return (
-              <div key={idx} className={`flex w-full ${isUser ? 'justify-end' : 'justify-start'} animate-in fade-in duration-300`}>
-                <div className={`flex max-w-[90%] md:max-w-[75%] gap-3 md:gap-4 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
-
-                  {/* Avatar Block */}
-                  <div className={`shrink-0 w-10 h-10 flex items-center justify-center rounded-full shadow-sm ${
-                    isUser ? 'bg-[#2A1A17] text-white' : 'bg-white text-[#D4AF37] border border-[#E8E5D9]'
-                  }`}>
-                    {isUser ? <User size={18} /> : <Terminal size={18} />}
-                  </div>
-
-                  {/* Content Block */}
-                  <div className={`p-4 md:p-5 text-sm leading-relaxed font-medium rounded-2xl shadow-sm ${
-                      isUser
-                        ? 'bg-[#F6F4EB] text-[#2A1A17] border border-[#E8E5D9] rounded-tl-sm'
-                        : isError
-                        ? 'bg-red-50 text-red-700 border border-red-100 rounded-tr-sm'
-                        : 'bg-white text-[#2A1A17] border border-[#E8E5D9] rounded-tr-sm'
-                    }`} dir={isUser ? 'rtl' : 'auto'}>
-                    <div className="font-bold text-[10px] mb-2 text-[#8D7B68] flex items-center gap-2">
-                      {isUser ? 'المستخدم' : isError ? 'استثناء بالنظام' : 'استجابة النظام'}
-                    </div>
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-
-        {/* Typing Indicator */}
-        {isTyping && (
-          <div className="flex justify-start w-full animate-in fade-in duration-200">
-             <div className="flex max-w-[75%] gap-4 flex-row items-center">
-                <div className="shrink-0 w-10 h-10 flex items-center justify-center rounded-full bg-white text-[#D4AF37] border border-[#E8E5D9] shadow-sm">
-                  <Terminal size={18} />
-                </div>
-                <div className="p-4 bg-white border border-[#E8E5D9] rounded-2xl rounded-tr-sm shadow-sm font-bold text-xs text-[#8D7B68] flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin text-[#D4AF37]" />
-                  <span>تتم المعالجة والاستنتاج...</span>
-                </div>
-             </div>
-          </div>
-        )}
-        <div ref={messagesEndRef} className="h-4" />
-      </div>
-
-      {/* Input Action Area */}
-      <div className="p-4 md:p-5 border-t border-[#E8E5D9] bg-white shrink-0 z-10">
-        <div className="flex items-stretch gap-3 relative max-w-5xl mx-auto">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="اطرح استفسارك التحليلي هنا..."
-            className="flex-1 max-h-32 min-h-[50px] resize-none p-4 border border-[#E8E5D9] bg-[#FDFBF7] rounded-xl focus:border-[#D4AF37] focus:ring-1 focus:ring-[#D4AF37]/50 focus:bg-white outline-none transition-all text-sm font-medium text-[#2A1A17] placeholder:text-[#8D7B68]/60 shadow-sm"
-            disabled={isInitializing || isTyping || globalError}
-            rows={1}
-          />
-          <button
-            onClick={handleSend}
-            disabled={!input.trim() || isInitializing || isTyping || globalError}
-            className="w-[50px] md:w-[60px] shrink-0 bg-[#D4AF37] text-[#2A1A17] rounded-xl hover:bg-[#B8941F] flex items-center justify-center transition-all disabled:opacity-50 shadow-md shadow-[#D4AF37]/20 group"
-          >
-            {isTyping ? <Loader2 size={22} className="animate-spin" /> : <Send size={22} className="rtl-flip group-hover:-translate-x-1 transition-transform" />}
-          </button>
-        </div>
-      </div>
-    </div>
+    </section>
   );
 }

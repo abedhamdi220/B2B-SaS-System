@@ -7,15 +7,37 @@ export default function UploadPage() {
   const [file, setFile] = useState(null);
   const [status, setStatus] = useState('idle'); // idle, uploading, success, error
   const [message, setMessage] = useState('');
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
 
-  const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
-      setStatus('idle');
-      setMessage('');
+  const selectFile = useCallback((candidate) => {
+    if (!candidate) return;
+    const validType = /\.(csv|xlsx|xls)$/i.test(candidate.name);
+    const validSize = candidate.size <= 50 * 1024 * 1024;
+
+    if (!validType) {
+      setFile(null);
+      setStatus('error');
+      setMessage('اختر ملفاً بصيغة CSV أو XLSX أو XLS.');
+      return;
     }
+
+    if (!validSize) {
+      setFile(null);
+      setStatus('error');
+      setMessage('حجم الملف أكبر من الحد المسموح، وهو 50 ميغابايت.');
+      return;
+    }
+
+    setFile(candidate);
+    setStatus('idle');
+    setMessage('');
+    setUploadProgress(0);
+  }, []);
+
+  const handleFileChange = (event) => {
+    selectFile(event.target.files?.[0]);
   };
 
   const handleUpload = async () => {
@@ -26,10 +48,14 @@ export default function UploadPage() {
 
     try {
       setStatus('uploading');
+      setUploadProgress(0);
       const response = await api.post('/documents', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (progressEvent) => {
+          if (progressEvent.total) {
+            setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
+          }
+        },
       });
 
       setStatus('success');
@@ -54,23 +80,14 @@ export default function UploadPage() {
   const handleDrop = useCallback((e) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const droppedFile = e.dataTransfer.files[0];
-      if (droppedFile.name.match(/.(csv|xlsx|xls)$/i)) {
-        setFile(droppedFile);
-        setStatus('idle');
-        setMessage('');
-      } else {
-        setStatus('error');
-        setMessage('يرجى رفع ملفات بصيغة Excel أو CSV فقط.');
-      }
-    }
-  }, []);
+    selectFile(e.dataTransfer.files?.[0]);
+  }, [selectFile]);
 
   const clearFile = () => {
     setFile(null);
     setStatus('idle');
     setMessage('');
+    setUploadProgress(0);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -166,7 +183,7 @@ export default function UploadPage() {
               {status === 'uploading' ? (
                 <>
                   <Loader2 size={20} className="animate-spin" />
-                  <span>تتم معالجة البيانات...</span>
+                  <span>{uploadProgress > 0 && uploadProgress < 100 ? `جارٍ رفع الملف ${uploadProgress}%` : 'جارٍ إرسال الملف…'}</span>
                 </>
               ) : (
                 <>

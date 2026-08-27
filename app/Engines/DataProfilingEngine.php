@@ -2,101 +2,152 @@
 
 namespace App\Engines;
 
-use Illuminate\Support\Facades\DB;
+use App\Models\SheetData;
 
 class DataProfilingEngine
 {
-
     public function profile(int $sheetId, array $schema): array
     {
+        $numericColumns = array_keys(array_filter(
+            $schema,
+            fn (string $type): bool => in_array($type, ['numeric', 'integer', 'float', 'double'], true)
+        ));
+        $categoricalColumns = array_keys(array_filter(
+            $schema,
+            fn (string $type): bool => in_array($type, ['categorical', 'mixed', 'boolean'], true)
+        ));
+        $numericStats = $this->initializeNumericStats($numericColumns);
+        $categoryCounts = array_fill_keys($categoricalColumns, []);
+        $crossAggregations = array_fill_keys($categoricalColumns, []);
+        $totalRows = 0;
+
+        foreach (SheetData::query()->where('sheet_id', $sheetId)->orderBy('id')->cursor() as $row) {
+            $totalRows++;
+            $data = $row->data;
+
+            foreach ($numericColumns as $column) {
+                $value = $this->numericValue($data[$column] ?? null);
+
+                if ($value === null) {
+                    continue;
+                }
+
+                $numericStats[$column]['count']++;
+                $numericStats[$column]['sum'] += $value;
+                $numericStats[$column]['min'] = $numericStats[$column]['min'] === null
+                    ? $value
+                    : min($numericStats[$column]['min'], $value);
+                $numericStats[$column]['max'] = $numericStats[$column]['max'] === null
+                    ? $value
+                    : max($numericStats[$column]['max'], $value);
+            }
+
+            foreach ($categoricalColumns as $categoryColumn) {
+                $category = $this->categoryValue($data[$categoryColumn] ?? null);
+
+                if ($category === null) {
+                    continue;
+                }
+
+                $categoryCounts[$categoryColumn][$category] = ($categoryCounts[$categoryColumn][$category] ?? 0) + 1;
+
+                foreach ($numericColumns as $numericColumn) {
+                    $value = $this->numericValue($data[$numericColumn] ?? null);
+
+                    if ($value === null) {
+                        continue;
+                    }
+
+                    $crossAggregations[$categoryColumn][$numericColumn][$category] =
+                        ($crossAggregations[$categoryColumn][$numericColumn][$category] ?? 0) + $value;
+                }
+            }
+        }
+
+        foreach ($numericStats as $column => $stats) {
+            $numericStats[$column]['average'] = $stats['count'] > 0 ? $stats['sum'] / $stats['count'] : null;
+        }
+
         $profile = [
-            'numeric_stats' => [],
+            'numeric_stats' => $numericStats,
             'categorical_stats' => [],
             'cross_aggregations' => [],
             'meta' => [
-                'total_rows' => DB::table('sheet_data')->where('sheet_id', $sheetId)->count(),
-                'columns_schema' => $schema
-            ]
+                'total_rows' => $totalRows,
+                'columns_schema' => $schema,
+            ],
         ];
 
+        foreach ($categoricalColumns as $column) {
+            $counts = $categoryCounts[$column];
+            arsort($counts);
+            $topCategories = array_slice($counts, 0, 10, true);
 
-        $numericColumns = array_keys(array_filter($schema, fn($type) => in_array($type, ['numeric', 'integer', 'float', 'double'])));
-
-        foreach ($numericColumns as $col) {
-
-            $stats = DB::table('sheet_data')
-                ->where('sheet_id', $sheetId)
-                ->selectRaw("
-                    COUNT(id) as count,
-                    SUM(CAST(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')), ',', '') AS DECIMAL(15,4))) as sum,
-                    AVG(CAST(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')), ',', '') AS DECIMAL(15,4))) as average,
-                    MIN(CAST(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')), ',', '') AS DECIMAL(15,4))) as min,
-                    MAX(CAST(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')), ',', '') AS DECIMAL(15,4))) as max
-                ")->first();
-
-            $profile['numeric_stats'][$col] = (array) $stats;
-        }
-
-
-        $categoricalColumns = array_keys(array_filter($schema, fn($type) => in_array($type, ['categorical', 'mixed', 'boolean'])));
-
-        foreach ($categoricalColumns as $col) {
-
-
-            $distribution = DB::table('sheet_data')
-                ->where('sheet_id', $sheetId)
-                ->selectRaw("JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')) as category, COUNT(id) as frequency")
-                ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')) IS NOT NULL")
-                ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')) != ''")
-                ->groupBy('category')
-                ->orderByDesc('frequency')
-                ->limit(10)
-                ->get()
-                ->toArray();
-
-            $distinctCount = DB::table('sheet_data')
-                ->where('sheet_id', $sheetId)
-                ->selectRaw("COUNT(DISTINCT JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"'))) as distinct_count")
-                ->first()->distinct_count ?? 0;
-
-            $profile['categorical_stats'][$col] = [
-                'distinct_count' => $distinctCount,
-                'top_values' => json_decode(json_encode($distribution), true)
+            $profile['categorical_stats'][$column] = [
+                'distinct_count' => count($counts),
+                'top_values' => array_map(
+                    fn (string $category, int $frequency): array => [
+                        'category' => $category,
+                        'frequency' => $frequency,
+                    ],
+                    array_keys($topCategories),
+                    array_values($topCategories)
+                ),
             ];
 
+            foreach ($numericColumns as $numericColumn) {
+                $sums = $crossAggregations[$column][$numericColumn] ?? [];
+                $topSums = array_intersect_key($sums, $topCategories);
 
-            if (!empty($numericColumns)) {
-
-                $selects = [
-                    "JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')) as category"
-                ];
-
-                foreach ($numericColumns as $numCol) {
-                    $selects[] = "SUM(CAST(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$numCol\"')), ',', '') AS DECIMAL(15,4))) as `sum_$numCol`";
-                }
-
-                $crossStats = DB::table('sheet_data')
-                    ->where('sheet_id', $sheetId)
-                    ->selectRaw(implode(', ', $selects))
-                    ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')) IS NOT NULL")
-                    ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(data, '$.\"$col\"')) != ''")
-                    ->groupBy('category')
-
-                    ->orderByDesc(DB::raw("`sum_{$numericColumns[0]}`"))
-                    ->limit(10)
-                    ->get();
-
-
-                foreach ($crossStats as $row) {
-                    $catName = (string) $row->category;
-                    foreach ($numericColumns as $numCol) {
-                        $prop = "sum_$numCol";
-                        $profile['cross_aggregations'][$col][$numCol][$catName] = (float) $row->$prop;
-                    }
+                if ($topSums !== []) {
+                    $profile['cross_aggregations'][$column][$numericColumn] = $topSums;
                 }
             }
         }
 
         return $profile;
+    }
+
+    private function initializeNumericStats(array $columns): array
+    {
+        $stats = [];
+
+        foreach ($columns as $column) {
+            $stats[$column] = [
+                'count' => 0,
+                'sum' => 0.0,
+                'average' => null,
+                'min' => null,
+                'max' => null,
+            ];
+        }
+
+        return $stats;
+    }
+
+    private function numericValue(mixed $value): ?float
+    {
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $normalized = str_replace(',', '', trim($value));
+
+        return is_numeric($normalized) ? (float) $normalized : null;
+    }
+
+    private function categoryValue(mixed $value): ?string
+    {
+        if ($value === null || is_array($value) || is_object($value)) {
+            return null;
+        }
+
+        $normalized = trim((string) $value);
+
+        return $normalized === '' ? null : $normalized;
     }
 }

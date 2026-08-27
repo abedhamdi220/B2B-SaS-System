@@ -1,39 +1,52 @@
 import Echo from 'laravel-echo';
-import windowPusher from 'pusher-js';
-import api from './axios'; // نستخدم axios الذي أعددناه مسبقاً لجلب التوكن
+import Pusher from 'pusher-js';
+import api from './axios';
 
-window.Pusher = windowPusher;
+window.Pusher = Pusher;
+
+const parseBoolean = (value, fallback = true) => {
+  if (typeof value !== 'string') return fallback;
+
+  return value.toLowerCase() !== 'false';
+};
 
 const initializeEcho = () => {
   const token = localStorage.getItem('token');
+  const key = process.env.REACT_APP_PUSHER_KEY;
+  const cluster = process.env.REACT_APP_PUSHER_CLUSTER;
 
-  if (!token) return null;
+  if (!token || !key || !cluster) {
+    return null;
+  }
+
+  const host = process.env.REACT_APP_PUSHER_HOST;
+  const port = Number(process.env.REACT_APP_PUSHER_PORT || 443);
+  const connectionOptions = host
+    ? {
+        wsHost: host,
+        wsPort: port,
+        wssPort: port,
+      }
+    : {};
 
   return new Echo({
     broadcaster: 'pusher',
-    key: import.meta.env.VITE_WEBSOCKETS_KEY || 'your-pusher-key', // استبدل المفتاح
-    cluster: import.meta.env.VITE_WEBSOCKETS_CLUSTER || 'mt1',
-    wsHost: import.meta.env.VITE_WEBSOCKETS_SERVER || window.location.hostname,
-    wsPort: import.meta.env.VITE_WEBSOCKETS_PORT || 6001,
-    forceTLS: false, // اجعلها true في بيئة الإنتاج (Production)
+    key,
+    cluster,
+    forceTLS: parseBoolean(process.env.REACT_APP_PUSHER_FORCE_TLS, true),
     disableStats: true,
-    // توثيق القنوات الخاصة (Private Channels) باستخدام توكن المستخدم للوصول الآمن
-    authorizer: (channel, options) => {
-        return {
-            authorize: (socketId, callback) => {
-                api.post('/broadcasting/auth', {
-                    socket_id: socketId,
-                    channel_name: channel.name
-                })
-                .then(response => {
-                    callback(false, response.data);
-                })
-                .catch(error => {
-                    callback(true, error);
-                });
-            }
-        };
-    },
+    ...connectionOptions,
+    authorizer: (channel) => ({
+      authorize: (socketId, callback) => {
+        api
+          .post('/broadcasting/auth', {
+            socket_id: socketId,
+            channel_name: channel.name,
+          })
+          .then((response) => callback(false, response))
+          .catch((error) => callback(true, error));
+      },
+    }),
   });
 };
 

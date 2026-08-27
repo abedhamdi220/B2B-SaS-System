@@ -101,6 +101,10 @@ export default function ReportDetails() {
   }
 
   const sheetData = summary_data[activeSheet] || {};
+  const fallbackSheet = report.document?.sheets?.find(
+    (sheet) => sheet.sheet_name === activeSheet
+  );
+  const activeSheetId = sheetData.meta?.sheet_id || fallbackSheet?.id || null;
 
   const meta = sheetData.meta || {
     total_rows: 0,
@@ -150,10 +154,14 @@ export default function ReportDetails() {
 
       {/* Navigation */}
       <div className="space-y-6 mt-8">
-        <div className="flex flex-wrap gap-3 border-b border-[#E8E5D9] pb-6">
+          <div className="flex flex-wrap gap-3 border-b border-[#E4DDD3] pb-5" role="tablist" aria-label="أقسام التقرير">
           <button
+            id="report-tab-overview"
+            role="tab"
+            aria-selected={activeTab === 'overview'}
+            aria-controls="report-panel-overview"
             onClick={() => setActiveTab('overview')}
-            className={`flex items-center gap-2 px-6 py-3 font-bold text-sm rounded-xl transition-all shadow-sm ${
+            className={`focus-ring flex min-h-11 items-center gap-2 px-5 py-3 font-bold text-sm rounded-xl transition-all shadow-sm ${
               activeTab === 'overview'
                 ? 'bg-[#2A1A17] text-white'
                 : 'bg-white border border-[#E8E5D9] text-[#8D7B68] hover:border-[#D4AF37] hover:text-[#2A1A17]'
@@ -164,8 +172,12 @@ export default function ReportDetails() {
           </button>
 
           <button
+            id="report-tab-data"
+            role="tab"
+            aria-selected={activeTab === 'data'}
+            aria-controls="report-panel-data"
             onClick={() => setActiveTab('data')}
-            className={`flex items-center gap-2 px-6 py-3 font-bold text-sm rounded-xl transition-all shadow-sm ${
+            className={`focus-ring flex min-h-11 items-center gap-2 px-5 py-3 font-bold text-sm rounded-xl transition-all shadow-sm ${
               activeTab === 'data'
                 ? 'bg-[#2A1A17] text-white'
                 : 'bg-white border border-[#E8E5D9] text-[#8D7B68] hover:border-[#D4AF37] hover:text-[#2A1A17]'
@@ -176,8 +188,12 @@ export default function ReportDetails() {
           </button>
 
           <button
+            id="report-tab-ai"
+            role="tab"
+            aria-selected={activeTab === 'ai'}
+            aria-controls="report-panel-ai"
             onClick={() => setActiveTab('ai')}
-            className={`flex items-center gap-2 px-6 py-3 font-bold text-sm rounded-xl transition-all shadow-sm ${
+            className={`focus-ring flex min-h-11 items-center gap-2 px-5 py-3 font-bold text-sm rounded-xl transition-all shadow-sm ${
               activeTab === 'ai'
                 ? 'bg-[#2A1A17] text-white'
                 : 'bg-white border border-[#E8E5D9] text-[#8D7B68] hover:border-[#D4AF37] hover:text-[#2A1A17]'
@@ -188,13 +204,14 @@ export default function ReportDetails() {
           </button>
         </div>
 
-        {activeTab === 'overview' && allSheets.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto pb-2">
+        {allSheets.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-subtle" aria-label="اختيار ورقة البيانات">
             {allSheets.map((sheet) => (
               <button
                 key={sheet}
                 onClick={() => setActiveSheet(sheet)}
-                className={`px-5 py-2.5 rounded-xl font-bold text-xs transition-colors whitespace-nowrap ${
+                aria-pressed={activeSheet === sheet}
+                className={`focus-ring px-5 py-2.5 rounded-xl font-bold text-xs transition-colors whitespace-nowrap ${
                   activeSheet === sheet
                     ? 'bg-[#D4AF37] text-[#2A1A17] shadow-md shadow-[#D4AF37]/20'
                     : 'bg-white border border-[#E8E5D9] text-[#8D7B68] hover:bg-[#F6F4EB]'
@@ -210,7 +227,7 @@ export default function ReportDetails() {
       {/* Content */}
       <div className="min-h-[500px] mt-6">
         {activeTab === 'overview' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div id="report-panel-overview" role="tabpanel" aria-labelledby="report-tab-overview" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="space-y-6">
               <div className="bg-white border border-[#E8E5D9] rounded-2xl p-6 md:p-8 shadow-sm">
                 <h3 className="font-bold text-[#2A1A17] flex items-center gap-2 mb-6 pb-4 border-b border-[#E8E5D9]">
@@ -224,7 +241,7 @@ export default function ReportDetails() {
                       <div
                         key={idx}
                         className={`p-5 rounded-xl border ${
-                          insight.type.includes('Anomaly')
+                          insight.type?.includes('Anomaly')
                             ? 'bg-red-50 border-red-100'
                             : 'bg-[#F6F4EB] border-[#E8E5D9]'
                         }`}
@@ -247,31 +264,33 @@ export default function ReportDetails() {
             </div>
 
             <div className="lg:col-span-2">
-              <div className="bg-white border border-[#E8E5D9] rounded-2xl p-6 md:p-8 shadow-sm">
-                <h3 className="font-bold text-[#2A1A17] flex items-center gap-2 mb-6 pb-4 border-b border-[#E8E5D9]">
-                  <Activity size={20} className="text-[#D4AF37]" />
-                  لوحة الإحصائيات
-                </h3>
-
-                <p className="text-[#8D7B68] font-medium text-sm">
-                  قم بفتح تبويب البيانات الخام لاستعراض الجداول واستخدام أدوات
-                  الفلترة.
-                </p>
+              <div className="bg-white border border-[#E4DDD3] rounded-2xl p-6 md:p-8 shadow-sm">
+                <div className="flex flex-col gap-2 border-b border-[#E4DDD3] pb-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 className="font-bold text-[#241815] flex items-center gap-2"><Activity size={20} className="text-[#7A5A00]" />ملخص الورقة</h3>
+                    <p className="mt-1 text-sm leading-6 text-[#62544A]">ابدأ بالمؤشرات الرئيسية، ثم انتقل إلى البيانات للتحقق أو التصفية.</p>
+                  </div>
+                  <button type="button" onClick={() => setActiveTab('data')} className="focus-ring button-secondary text-xs">استكشاف البيانات الخام</button>
+                </div>
+                <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                  <div className="rounded-xl bg-[#F5F1E9] p-4"><p className="text-xs font-bold text-[#62544A]">إجمالي الصفوف</p><p className="mt-2 text-2xl font-extrabold text-[#241815]">{(meta.total_rows || 0).toLocaleString('ar-SA')}</p></div>
+                  <div className="rounded-xl bg-[#F5F1E9] p-4"><p className="text-xs font-bold text-[#62544A]">الأعمدة المتاحة</p><p className="mt-2 text-2xl font-extrabold text-[#241815]">{Object.keys(meta.columns_schema || {}).length.toLocaleString('ar-SA')}</p></div>
+                  <div className="rounded-xl bg-[#F5F1E9] p-4"><p className="text-xs font-bold text-[#62544A]">رؤى للمراجعة</p><p className="mt-2 text-2xl font-extrabold text-[#241815]">{sheetInsights.length.toLocaleString('ar-SA')}</p></div>
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {activeTab === 'data' && report.document_id && (
-          <DataExplorer documentId={report.document_id} />
+        {activeTab === 'data' && (
+          <div id="report-panel-data" role="tabpanel" aria-labelledby="report-tab-data">
+            {activeSheetId ? <DataExplorer sheetId={activeSheetId} /> : <div className="rounded-2xl border border-dashed border-[#D7CFC3] bg-white p-10 text-center text-sm font-semibold text-[#62544A]">لا تتوفر ورقة بيانات قابلة للاستكشاف في هذا التقرير بعد.</div>}
+          </div>
         )}
 
-        {activeTab === 'ai' && report.document_id && (
-          <div className="h-[700px] border border-[#E8E5D9] rounded-2xl bg-white shadow-sm overflow-hidden">
-            <Advisor
-              documentId={report.document_id}
-              isEmbedded={true}
-            />
+        {activeTab === 'ai' && (
+          <div id="report-panel-ai" role="tabpanel" aria-labelledby="report-tab-ai">
+            {report.document_id ? <div className="h-[700px] border border-[#E4DDD3] rounded-2xl bg-white shadow-sm overflow-hidden"><Advisor documentId={report.document_id} isEmbedded={true} /></div> : <div className="rounded-2xl border border-dashed border-[#D7CFC3] bg-white p-10 text-center text-sm font-semibold text-[#62544A]">لا يمكن ربط المستشار بهذا التقرير لأن بيانات المصدر غير متاحة.</div>}
           </div>
         )}
       </div>

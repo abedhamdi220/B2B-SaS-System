@@ -15,5 +15,7 @@ use Illuminate\Support\Facades\Broadcast;
 
 // [تفعيل وتأمين]: قناة البث الخاصة بالمستخدم باستخدام Sanctum Guard
 Broadcast::channel('user.{id}', function ($user, $id) {
-    return (int) $user->id === (int) $id;
-}, ['guards' => ['sanctum']]);
+    $authenticatedUser = request()->user('sanctum') ?? $user;
+
+    return $authenticatedUser !== null && (int) $authenticatedUser->id === (int) $id;
+});

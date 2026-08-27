@@ -2,9 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Events\ExportCompleted;
-use App\Models\DocumentSheet;
-use App\Services\ExportService;
+use App\Services\SheetExportService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -12,39 +10,32 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * Compatibility wrapper for exports queued before persisted export operations.
+ */
 class ExportSheetDataJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public $timeout = 600;
+    public int $tries = 2;
+    public int $timeout = 30;
+    public array $backoff = [15, 60];
 
     public function __construct(
-        private int $userId,
-        private int $sheetId
-    ) {}
+        private readonly int $userId,
+        private readonly int $sheetId,
+    ) {
+        // Uses the default MySQL queue, which is already processed by queue:work database.
+    }
 
-    public function handle(ExportService $exportService): void
+    public function handle(SheetExportService $sheetExportService): void
     {
-        try {
-            $sheet = DocumentSheet::findOrFail($this->sheetId);
-            $sheet->update(['status' => 'exporting']);
+        $export = $sheetExportService->start($this->userId, $this->sheetId);
+        ProcessSheetExportJob::dispatch($export->id)->afterCommit();
 
-
-            $savedFilePath = $exportService->exportSheet($this->sheetId);
-
-            $sheet->update(['status' => 'ready']);
-
-
-            $downloadUrl = url("/api/documents/exports/download?file=" . urlencode($savedFilePath));
-
-
-            broadcast(new ExportCompleted($this->userId, $this->sheetId, $downloadUrl));
-
-            Log::info("Export job completed successfully for sheet ID: " . $this->sheetId);
-
-        } catch (\Exception $e) {
-            Log::error("فشل تصدير الملف في الخلفية: " . $e->getMessage(), ['sheet_id' => $this->sheetId]);
-            DocumentSheet::where('id', $this->sheetId)->update(['status' => 'failed']);
-        }
+        Log::info('Legacy export job forwarded to a persisted export operation.', [
+            'sheet_id' => $this->sheetId,
+            'export_id' => $export->id,
+        ]);
     }
 }

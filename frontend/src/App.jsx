@@ -1,91 +1,64 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import React, { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-
-// استيراد مزود الحالة المركزية للمصادقة
 import { AuthProvider, useAuth } from './context/AuthContext';
 
-// استيراد الهيكل الأساسي
-import DashboardLayout from './layouts/DashboardLayout'; // تم تعديل المسار ليعكس المجلدات
+const DashboardLayout = lazy(() => import('./layouts/DashboardLayout'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Upload = lazy(() => import('./pages/Upload'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Advisor = lazy(() => import('./pages/Advisor'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const ReportDetails = lazy(() => import('./pages/ReportDetails'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
-// استيراد الصفحات
-import Dashboard from './pages/Dashboard';
-import Upload from './pages/Upload';
-import Reports from './pages/Reports';
-import Advisor from './pages/Advisor';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import ReportDetails from './pages/ReportDetails';
+function AppLoading() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#FAF8F3] text-[#241815]" dir="rtl" role="status" aria-live="polite">
+      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F5F1E9] text-[#7A5A00]"><Loader2 className="animate-spin" size={24} aria-hidden="true" /></span>
+      <p className="text-sm font-bold text-[#62544A]">جارٍ تجهيز مساحة العمل…</p>
+    </div>
+  );
+}
 
-// ---------------------------------------------------------
-// مكونات الحماية (Guards) الذكية المعتمدة على الـ Context
-// ---------------------------------------------------------
-
-const ProtectedRoute = () => {
+function ProtectedRoute() {
   const { token, loading } = useAuth();
+  if (loading) return <AppLoading />;
+  return token ? <Outlet /> : <Navigate to="/login" replace />;
+}
 
-  // شاشة تحميل أنيقة أثناء التحقق من الجلسة في الخلفية
-  if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-blue-600 gap-4" dir="rtl">
-        <Loader2 className="animate-spin" size={48} />
-        <p className="font-bold text-slate-500 animate-pulse">جاري التحقق من الهوية...</p>
-      </div>
-    );
-  }
-
-  // إذا لم يكن هناك توكن، اطرده لصفحة الدخول
-  if (!token) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return <Outlet />;
-};
-
-const PublicRoute = () => {
+function PublicRoute() {
   const { token, loading } = useAuth();
-
-  if (loading) return null; // لا داعي لإظهار شيء هنا، فقط ننتظر القرار
-
-  // إذا كان مسجلاً، امنعه من العودة لصفحة الدخول
-  if (token) {
-    return <Navigate to="/dashboard" replace />;
-  }
-
-  return <Outlet />;
-};
-
-// ---------------------------------------------------------
+  if (loading) return <AppLoading />;
+  return token ? <Navigate to="/dashboard" replace /> : <Outlet />;
+}
 
 function App() {
   return (
-    // يجب أن يكون BrowserRouter هو الأب الخارجي ليتمكن AuthProvider من استخدام useNavigate
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-
-          {/* المسارات العامة (Guest Routes) */}
-          <Route element={<PublicRoute />}>
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-          </Route>
-
-          {/* المسارات المحمية (Protected Routes) */}
-          <Route element={<ProtectedRoute />}>
-            <Route path="/" element={<DashboardLayout />}>
-              <Route index element={<Navigate to="/dashboard" replace />} />
-              <Route path="dashboard" element={<Dashboard />} />
-              <Route path="upload" element={<Upload />} />
-              <Route path="reports" element={<Reports />} />
-              <Route path="reports/:id" element={<ReportDetails />} />
-              <Route path="advisor" element={<Advisor />} />
+        <Suspense fallback={<AppLoading />}>
+          <Routes>
+            <Route element={<PublicRoute />}>
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
             </Route>
-          </Route>
 
-          {/* التقاط الروابط الخاطئة (404 Fallback) */}
-          <Route path="*" element={<Navigate to={localStorage.getItem('token') ? "/dashboard" : "/login"} replace />} />
+            <Route element={<ProtectedRoute />}>
+              <Route path="/" element={<DashboardLayout />}>
+                <Route index element={<Navigate to="/dashboard" replace />} />
+                <Route path="dashboard" element={<Dashboard />} />
+                <Route path="upload" element={<Upload />} />
+                <Route path="reports" element={<Reports />} />
+                <Route path="reports/:id" element={<ReportDetails />} />
+                <Route path="advisor" element={<Advisor />} />
+              </Route>
+            </Route>
 
-        </Routes>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );
