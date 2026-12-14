@@ -1,128 +1,129 @@
-# دليل الاستخدام
+# Usage Guide
 
-**إعداد:** Manus AI
-**آخر مراجعة للشفرة:** 27 أغسطس 2026
+**Last code review:** August 27, 2026
 
-يوضح هذا الدليل طريقة استخدام **B2B SaaS System** من إنشاء الحساب حتى رفع ملف وتحليل بياناته وتنظيفه وتصديره. صُممت العمليات الطويلة لتعمل في الخلفية؛ لذلك يمكنك متابعة تصفح التقرير والبيانات بينما يستمر التنظيف أو التصدير. [1] [2]
+This guide explains how to use the **B2B SaaS System**, from creating an account to uploading a file, analyzing its data, cleaning it, and exporting it. Long-running operations are designed to run in the background, so you can keep browsing the report and the data while cleaning or exporting continues. [1] [2]
 
-> هذا الدليل موجه للمستخدم النهائي. لضبط MySQL أو عامل الطابور أو Pusher، راجع [الدليل التقني](TECHNICAL_DOCUMENTATION.md).
+> This guide is aimed at end users. To configure MySQL, the queue worker, or Pusher, see the [Technical Documentation](TECHNICAL_DOCUMENTATION.md).
+>
+> Note: the application interface is in Arabic. Where this guide names an on-screen label, the English name is followed by the original Arabic label in parentheses.
 
-## 1. قبل البدء
+## 1. Before You Begin
 
-| المتطلب | ما ينبغي معرفته |
+| Requirement | What you should know |
 | --- | --- |
-| الحساب | أنشئ حسابًا أو سجّل الدخول أولاً. |
-| الملفات المدعومة | `CSV` و`XLS` و`XLSX`. |
-| حد الملف | حتى 20 MB لكل ملف. |
-| المعالجة | تتم في الخلفية؛ قبول الرفع لا يعني ظهور التقرير فورًا. |
-| ملكية البيانات | لا تظهر لك إلا المستندات والتقارير والعمليات التابعة لحسابك. [3] |
+| Account | Create an account or sign in first. |
+| Supported files | `CSV`, `XLS`, and `XLSX`. |
+| File limit | Up to 20 MB per file. |
+| Processing | Happens in the background; acceptance of the upload does not mean the report appears immediately. |
+| Data ownership | You only see the documents, reports, and operations that belong to your account. [3] |
 
-## 2. رفع الملف وفتح التقرير
+## 2. Uploading a File and Opening the Report
 
-انتقل إلى صفحة **رفع البيانات**، واختر ملفك ثم أرسله. بعد قبول الملف، يسجل النظام مستندًا ويبدأ مهمة تحليل خلفية. انتقل لاحقًا إلى لوحة التحكم أو صفحة التقارير وافتح التقرير المكتمل.
+Go to the **Upload Data** page (**رفع البيانات**), choose your file, and submit it. After the file is accepted, the system records a document and starts a background analysis job. Later, go to the dashboard or the reports page and open the completed report.
 
-| حالة المستند | معناها |
+| Document status | Meaning |
 | --- | --- |
-| `pending` | تم استلام الملف وينتظر العمل الخلفي. |
-| `processing` | يجري استخراج الصفوف وكشف البنية والتنميط. |
-| `completed` | أصبح التقرير وبيانات الورقة قابلين للاستعراض. |
-| `failed` | لم يكتمل التحليل؛ راجع مسؤول النظام أو سجل الخطأ. |
+| `pending` | The file has been received and is waiting for background work. |
+| `processing` | Rows are being extracted and the structure is being detected and profiled. |
+| `completed` | The report and the sheet data are ready to browse. |
+| `failed` | The analysis did not complete; check with the system administrator or the error log. |
 
-إذا ظل الملف في الانتظار مدة غير معتادة، فلا ترفع الملف مرارًا. اطلب من مسؤول النظام التحقق من عامل الطابور أولاً. [1]
+If a file stays pending for an unusual length of time, do not upload it repeatedly. Ask the system administrator to check the queue worker first. [1]
 
-## 3. استكشاف البيانات الخام
+## 3. Exploring Raw Data
 
-افتح التقرير ثم انتقل إلى تبويب **البيانات الخام**. تعرض الواجهة بيانات الورقة على صفحات، وتتيح البحث والتصفية والتنقل.
+Open the report, then go to the **Raw Data** tab (**البيانات الخام**). The interface displays the sheet data in pages and lets you search, filter, and navigate.
 
-| الأداة | الاستخدام |
+| Tool | Usage |
 | --- | --- |
-| البحث | اكتب قيمة أو كلمة للبحث في صفوف الورقة. |
-| التصفية المتقدمة | أضف شرطًا، واختر العمود والعامل والقيمة عند الحاجة. |
-| عوامل خاصة | في `فارغ` و`غير فارغ` لا تحتاج إلى كتابة قيمة. |
-| الترقيم | استخدم أزرار الصفحة، ويظهر الترتيب بصيغة `الصفحة ١ من ١٠`. |
-| الأعمدة الكثيرة | مرر أفقيًا عند الحاجة؛ لا تضغط الواجهة القيم أو تصغر النص قسرًا. [2] |
+| Search | Type a value or a word to search the sheet's rows. |
+| Advanced filtering | Add a condition, and choose the column, the operator, and the value when needed. |
+| Special operators | For `Empty` (`فارغ`) and `Not empty` (`غير فارغ`) you do not need to type a value. |
+| Pagination | Use the page buttons; the position appears in the form `Page 1 of 10` (`الصفحة ١ من ١٠`). |
+| Many columns | Scroll horizontally when needed; the interface does not compress values or forcibly shrink the text. [2] |
 
-يبقى عمود رقم السجل ظاهرًا أثناء تمرير الجدول أفقيًا لتسهيل مطابقة الصفوف. وعلى الشاشات المتوسطة، تتحول القائمة الجانبية إلى Drawer حتى يأخذ الجدول عرضًا أفضل. [2]
+The record-number column stays visible while the table is scrolled horizontally, to make it easier to match rows. On medium-sized screens, the sidebar becomes a Drawer so that the table gets more width. [2]
 
-## 4. تنظيف البيانات
+## 4. Cleaning Data
 
-### بدء التنظيف
+### Starting a Cleaning
 
-من تبويب البيانات الخام اختر **تنظيف البيانات**، ثم اختر الإجراء والعمود المستهدف. عند اختيار **تعبئة القيم الفارغة**، اكتب القيمة البديلة قبل التأكيد.
+From the Raw Data tab, choose **Clean Data** (**تنظيف البيانات**), then choose the action and the target column. When you choose **Fill Empty Values** (**تعبئة القيم الفارغة**), type the replacement value before confirming.
 
-| الإجراء | أثره | مثال مناسب |
+| Action | Effect | Suitable example |
 | --- | --- | --- |
-| إزالة المسافات الزائدة | يحذف الفراغات غير اللازمة من قيم العمود. | أسماء العملاء أو المدن. |
-| تعبئة القيم الفارغة | يستبدل الفراغات بقيمة تحددها. | `غير محدد` لحقل اختياري. |
-| إزالة التكرارات | يحذف الصفوف المتكررة بحسب العمود المحدد. | معرف عميل أو بريد إلكتروني فريد. |
+| Remove extra spaces | Deletes unnecessary whitespace from the column's values. | Customer names or cities. |
+| Fill empty values | Replaces blanks with a value you specify. | `Unspecified` for an optional field. |
+| Remove duplicates | Deletes duplicate rows according to the selected column. | A customer ID or a unique email. |
 
-### ماذا يحدث بعد التأكيد؟
+### What Happens After You Confirm?
 
-ينشئ النظام أولاً **نقطة استعادة** للبيانات، ثم يعالج السجلات على دفعات صغيرة. ستظهر أعلى الجدول شريحة حالة مدمجة تتضمن المرحلة والعداد وشريط تقدم صغيرًا؛ لا تحجب هذه الشريحة السجلات، ويمكنك الاستمرار في البحث أو التصفح. [2] [4]
+The system first creates a data **restore point**, then processes the records in small batches. A compact status chip appears above the table showing the stage, the counter, and a small progress bar; this chip does not block the records, and you can continue searching or browsing. [2] [4]
 
-| الحالة الظاهرة | المعنى | ما يمكنك فعله |
+| Status shown | Meaning | What you can do |
 | --- | --- | --- |
-| في قائمة الانتظار | تمت جدولة العملية. | انتظر، وتأكد أن عامل الطابور يعمل إذا استمرت طويلاً. |
-| يتم حفظ نقطة استعادة آمنة | يجري إنشاء لقطة قبل التعديل. | لا تبدأ تنظيفًا ثانيًا للورقة نفسها. |
-| يتم تنظيف البيانات على دفعات | يجري تعديل السجلات تدريجيًا. | تابع البيانات أو انتظر اكتمال الحالة. |
-| اكتمل التنظيف | انتهت العملية وأعيد تحميل الصفوف. | راجع النتيجة قبل تنفيذ إجراء آخر. |
-| توقفت العملية وتحتاج استئنافًا | فشلت دفعة بعد المحاولات. | اضغط **استئناف** بعد حل سبب المشكلة. |
+| In the queue | The operation has been scheduled. | Wait, and make sure the queue worker is running if it lasts a long time. |
+| A safe restore point is being saved | A snapshot is being created before modification. | Do not start a second cleaning on the same sheet. |
+| Data is being cleaned in batches | Records are being modified gradually. | Keep following the data or wait for the status to complete. |
+| Cleaning completed | The operation has finished and the rows have been reloaded. | Review the result before running another action. |
+| The operation stopped and needs to be resumed | A batch failed after its retries. | Press **Resume** (**استئناف**) after resolving the cause of the problem. |
 
-> احتفظ بنسخة ملفك المصدر. تُنشأ اللقطة داخليًا قبل التنظيف، لكنها ليست واجهة استعادة يدوية مستقلة للمستخدم في الإصدار الحالي. [4]
+> Keep a copy of your source file. The snapshot is created internally before cleaning, but it is not a separate manual restore interface for the user in the current release. [4]
 
-## 5. تصدير البيانات
+## 5. Exporting Data
 
-من تبويب البيانات الخام اختر **تصدير البيانات**. ينشئ النظام طلب تصدير في الخلفية بدلاً من تجميد الصفحة أو انتظار تكوين ملف XLSX في المتصفح.
+From the Raw Data tab, choose **Export Data** (**تصدير البيانات**). The system creates an export request in the background instead of freezing the page or waiting for an XLSX file to be built in the browser.
 
-ستظهر شريحة حالة مدمجة أعلى الجدول. عند وصول الحالة إلى **جاهز للتنزيل** اضغط زر **تنزيل**. يمكنك إخفاء الشريحة بعد قراءة حالتها؛ إخفاؤها لا يوقف العملية. كما يبقى آخر تصدير محفوظًا ويظهر بعد إعادة تحميل الصفحة ما دامت صلاحيته لم تنته. [2] [5]
+A compact status chip appears above the table. When the status reaches **Ready to download** (**جاهز للتنزيل**), press the **Download** button (**تنزيل**). You can hide the chip after reading its status; hiding it does not stop the operation. The latest export also remains saved and appears after the page is reloaded, as long as its validity has not expired. [2] [5]
 
-| الحالة | معنى الحالة |
+| Status | Meaning of the status |
 | --- | --- |
-| في قائمة الانتظار | تم قبول طلب التصدير وينتظر العامل. |
-| يتم إنشاء ملف Excel في الخلفية | يعالج الخادم الملف. لا تعِد إرسال الطلب نفسه. |
-| جاهز للتنزيل | اضغط **تنزيل** للحصول على ملف XLSX. |
-| تعذر إنشاء الملف | اضغط **إعادة المحاولة** بعد أن يعالج مسؤول النظام السبب إن لزم. |
+| In the queue | The export request has been accepted and is waiting for the worker. |
+| The Excel file is being created in the background | The server is processing the file. Do not resend the same request. |
+| Ready to download | Press **Download** to get the XLSX file. |
+| The file could not be created | Press **Retry** (**إعادة المحاولة**) after the system administrator resolves the cause if necessary. |
 
-يرتبط التنزيل بحسابك وبالورقة التي طلبت تصديرها. قد تنتهي صلاحية ملف التصدير بعد 24 ساعة؛ عندها أنشئ تصديرًا جديدًا. [5]
+The download is tied to your account and to the sheet you requested the export for. An export file may expire after 24 hours; if so, create a new export. [5]
 
-## 6. التحديثات الفورية
+## 6. Instant Updates
 
-قد تظهر حالة العملية فوراً عند اكتمالها عبر تحديث لحظي. مع ذلك، لا تحتاج إلى إعادة الصفحة أو إبقائها مفتوحة للحصول على نتيجة موثوقة: تتابع الواجهة حالة التنظيف والتصدير من API بصورة دورية عندما تكون العملية نشطة. إذا لم يصل إشعار لحظي، انتظر دورة تحديث قصيرة أو اطلب من مسؤول النظام فحص إعداد Pusher. [2] [6]
+An operation's status may appear immediately upon completion through a real-time update. Even so, you do not need to reload the page or keep it open to get a reliable result: the interface tracks the cleaning and export status from the API periodically while an operation is active. If no real-time notification arrives, wait for a short refresh cycle or ask the system administrator to check the Pusher configuration. [2] [6]
 
-## 7. استخدام المستشار الذكي
+## 7. Using the AI Advisor
 
-افتح تبويب **المستشار الذكي** داخل التقرير أو صفحة المستشار، ثم اطرح سؤالًا متعلقًا بالتقرير المفتوح، مثل: «ما أعلى قيمة مسجلة في عمود الإيراد؟» أو «ما الرؤى الحسابية الظاهرة؟».
+Open the **AI Advisor** tab (**المستشار الذكي**) inside the report or the advisor page, then ask a question related to the open report, such as: "What is the highest value recorded in the revenue column?" or "What computational insights are visible?"
 
-| سؤال مناسب | سؤال غير مناسب |
+| A suitable question | An unsuitable question |
 | --- | --- |
-| ما متوسط الإيراد في التقرير؟ | اكتب خطة تسويق عامة لا تعتمد على البيانات. |
-| ما الفئة الأعلى في التجميع المعروض؟ | خمن سبب تغير السوق من دون بيانات. |
-| هل توجد قيمة شاذة مذكورة؟ | قدّم رقماً غير ظاهر في التقرير. |
+| What is the average revenue in the report? | Write a general marketing plan that does not rely on the data. |
+| Which category is highest in the displayed aggregation? | Guess the reason for a market change without data. |
+| Is there an outlier value mentioned? | Provide a number that does not appear in the report. |
 
-المستشار مقيد بسياق التقرير ولا يعد بديلًا عن مصدر البيانات أو مراجعة الأعمال. إذا ظهر خطأ اتصال أو سياسة مزود خارجي، تواصل مع مسؤول النظام؛ لا يتعلق ذلك بملفك أو بالتصفية داخل الجدول. [7]
+The advisor is restricted to the report's context and is not a substitute for the data source or for business review. If a connection error or an external provider policy appears, contact the system administrator; this is unrelated to your file or to filtering inside the table. [7]
 
-## 8. حل المشكلات الشائعة
+## 8. Troubleshooting Common Problems
 
-| المشكلة | الإجراء الأول |
+| Problem | First action |
 | --- | --- |
-| التقرير لم يظهر بعد الرفع | انتظر مدة مناسبة ثم اطلب من المسؤول التحقق من عامل الطابور. |
-| التنظيف عالق في الانتظار | يجب أن يكون عامل `cleaning` قيد التشغيل؛ لا تبدأ عملية جديدة للورقة نفسها. |
-| فشل التنظيف | اقرأ الحالة ثم استخدم **استئناف** بعد إصلاح سبب الفشل. |
-| التصدير لم يصبح جاهزًا | تحقق من عامل الطابور الافتراضي واطلب من المسؤول مراجعة السجل. |
-| لا تظهر إشعارات لحظية | ستبقى متابعة الحالة الدورية عاملة؛ اطلب من المسؤول فحص Pusher إن لزم. |
-| لا توجد نتائج فلترة | أزل الشروط واحدًا تلو الآخر وتحقق من اسم العمود والقيمة. |
-| انتهت الجلسة | سجّل الدخول من جديد. |
+| The report did not appear after upload | Wait a suitable period, then ask the administrator to check the queue worker. |
+| Cleaning is stuck in the queue | The `cleaning` worker must be running; do not start a new operation for the same sheet. |
+| Cleaning failed | Read the status, then use **Resume** after fixing the cause of the failure. |
+| The export did not become ready | Check the default queue worker and ask the administrator to review the log. |
+| Real-time notifications do not appear | Periodic status tracking will keep working; ask the administrator to check Pusher if necessary. |
+| No filter results | Remove the conditions one by one and check the column name and the value. |
+| The session expired | Sign in again. |
 
-## 9. ممارسات موصى بها
+## 9. Recommended Practices
 
-ابدأ بملفات صغيرة للتحقق من بنية الأعمدة. احتفظ بنسخة المصدر قبل أي تنظيف، ولا تشغّل إجراءات تنظيف متتالية قبل مراجعة نتيجة الإجراء السابق. عند رؤية أعمدة كثيرة، استخدم التمرير الأفقي بدلاً من الاعتماد على اختصار بصري للقيم. ولا تعِد إرسال طلب تصدير أو تنظيف بينما يظهر أنه قيد التنفيذ؛ فكل عملية مصممة لتتابع بأمان في الخلفية.
+Start with small files to verify the column structure. Keep a copy of the source before any cleaning, and do not run consecutive cleaning actions before reviewing the result of the previous action. When you see many columns, use horizontal scrolling instead of relying on a visual shortcut for the values. And do not resend an export or cleaning request while it appears to be in progress; each operation is designed to proceed safely in the background.
 
-## المراجع
+## References
 
-[1]: ../app/Jobs/ProcessDatasetJob.php "معالجة المستندات في الخلفية"
-[2]: ../frontend/src/components/DataExplorer.jsx "واجهة استكشاف البيانات ومتابعة العمليات"
-[3]: ../routes/api.php "مسارات API المحمية"
-[4]: ../app/Jobs/ProcessDataCleansingBatchJob.php "اللقطة والتنظيف على دفعات"
-[5]: ../app/Http/Controllers/Api/ExportController.php "حالة التصدير والتنزيل المحمي"
-[6]: ../frontend/src/api/echo.js "تهيئة التحديثات الفورية"
-[7]: ../app/Services/AiAssistantService.php "سياق وحدود المستشار الذكي"
+[1]: ../app/Jobs/ProcessDatasetJob.php "Background document processing"
+[2]: ../frontend/src/components/DataExplorer.jsx "Data exploration and operation tracking UI"
+[3]: ../routes/api.php "Protected API routes"
+[4]: ../app/Jobs/ProcessDataCleansingBatchJob.php "Snapshot and batch cleaning"
+[5]: ../app/Http/Controllers/Api/ExportController.php "Export status and protected download"
+[6]: ../frontend/src/api/echo.js "Real-time updates setup"
+[7]: ../app/Services/AiAssistantService.php "AI advisor context and limits"

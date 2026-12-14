@@ -1,115 +1,114 @@
-# الدليل التقني
+# Technical Documentation
 
-**إعداد:** Manus AI
-**آخر مراجعة للشفرة:** 27 أغسطس 2026
-**الالتزام المرجعي:** `012b183`
+**Last code review:** August 27, 2026
+**Reference commit:** `012b183`
 
-يوثق هذا المستند البنية المنفذة فعليًا في مشروع **B2B SaaS System** بعد إضافة عمليات التنظيف والتصدير المستمرة. يغطي تشغيل النظام محليًا على Windows مع XAMPP وMySQL، وطوابير Laravel، وPusher، وعقود API وسلوك الواجهة. لا يحتوي المستند على مفاتيح أو كلمات مرور فعلية.
+This document describes the architecture actually implemented in the **B2B SaaS System** project after the addition of persistent cleaning and export operations. It covers running the system locally on Windows with XAMPP and MySQL, Laravel queues, Pusher, API contracts, and frontend behavior. The document contains no real keys or passwords.
 
-> **قاعدة تشغيلية:** عمليات الاستيراد والتنظيف والتصدير غير متزامنة. نجاح طلب HTTP يعني أن النظام قبل المهمة، وليس أن الملف أو العملية اكتملت؛ العامل المناسب هو المسؤول عن تنفيذها لاحقًا. [1] [2] [3]
+> **Operational rule:** Import, cleaning, and export operations are asynchronous. A successful HTTP request means the system accepted the job, not that the file or the operation has completed; the appropriate worker is responsible for executing it later. [1] [2] [3]
 
-## 1. الملخص المعماري
+## 1. Architecture Summary
 
-يتكون النظام من واجهة React في `frontend/` وLaravel API في جذر المستودع. تحفظ Laravel موارد المستخدمين في MySQL، وتفوض الأعمال الطويلة إلى Database Queue. تتابع الواجهة العملية بالاستعلام الدوري من API، وتتلقى إشعارات Pusher كتحسين فوري اختياري. [4] [5]
+The system consists of a React frontend in `frontend/` and a Laravel API at the repository root. Laravel stores user resources in MySQL and delegates long-running work to the Database Queue. The frontend tracks an operation by polling the API periodically, and receives Pusher notifications as an optional real-time enhancement. [4] [5]
 
 ```mermaid
 flowchart LR
-    U[المستخدم] --> FE[React SPA]
+    U[User] --> FE[React SPA]
     FE -->|Bearer Token| API[Laravel API]
     API --> DB[(MySQL)]
     API --> S[Local Storage]
     API --> QD[Database Queue: default]
     API --> QC[Database Queue: cleaning]
-    QD --> ING[استيراد وتنميط]
-    QD --> EXP[تصدير XLSX]
-    QC --> SNAP[لقطة استعادة]
-    QC --> CLN[تنظيف 250 سجلًا/دفعة]
+    QD --> ING[Import and profiling]
+    QD --> EXP[XLSX export]
+    QC --> SNAP[Restore snapshot]
+    QC --> CLN[Cleaning, 250 records per batch]
     API --> PS[Pusher Channels]
     PS --> FE
 ```
 
-| الطبقة | المكونات | المسؤولية |
+| Layer | Components | Responsibility |
 | --- | --- | --- |
-| الواجهة الأمامية | React 19، React Router 7، Tailwind، Axios، Echo | واجهة RTL، المصادقة، استكشاف البيانات، متابعة العملية، وإظهار حالات الفشل. [5] |
-| خدمة API | Laravel 12 وSanctum | التحقق من الطلبات، عزل الموارد بالمالك، وإنشاء سجلات العمليات. [4] |
-| Queue الافتراضي | `database/default` | معالجة المستندات والتصدير والمهام العامة. [3] [6] |
-| Queue التنظيف | `cleaning/cleaning` | دفعات قصيرة مستقلة لحفظ اللقطة وتنظيف السجلات. [2] [7] |
-| البيانات | MySQL | مستندات وأوراق وصفوف وتقارير ومحادثات وعمليات تنظيف وتصدير. [8] |
-| البث | Pusher + Laravel Echo | تفويض قناة المستخدم الخاصة وإشعارات الإكمال. [9] [10] |
+| Frontend | React 19, React Router 7, Tailwind, Axios, Echo | RTL interface, authentication, data exploration, operation tracking, and failure display. [5] |
+| API service | Laravel 12 and Sanctum | Request validation, owner-based resource isolation, and creation of operation records. [4] |
+| Default queue | `database/default` | Document processing, export, and general tasks. [3] [6] |
+| Cleaning queue | `cleaning/cleaning` | Short, independent batches that save the snapshot and clean the records. [2] [7] |
+| Data | MySQL | Documents, sheets, rows, reports, conversations, and cleaning and export operations. [8] |
+| Broadcasting | Pusher + Laravel Echo | Authorizing the user's private channel and completion notifications. [9] [10] |
 
-## 2. المجلدات المحورية
+## 2. Key Folders
 
-| المسار | الغرض |
+| Path | Purpose |
 | --- | --- |
-| `app/Http/Controllers/Api` | نقاط HTTP للتسجيل والمستندات والاستعلام والتنظيف والتصدير والتقارير والمستشار. |
-| `app/Services/DataCleansingOperationService.php` | إنشاء عملية التنظيف والتحقق من الملكية ومنع عملية متوازية للورقة نفسها. [11] |
-| `app/Services/SheetExportService.php` | إنشاء سجل تصدير محفوظ ومنع التصديرات المتوازية للورقة. [12] |
-| `app/Jobs/ProcessDataCleansingBatchJob.php` | إنشاء لقطة وتنظيف كل دفعة ثم جدولة الدفعة التالية. [2] |
-| `app/Jobs/ProcessSheetExportJob.php` | إنشاء ملف XLSX وتحديث سجل التصدير وحالة الورقة. [3] |
-| `app/Models/DataCleansingOperation.php` و`SheetExport.php` | تمثيل حالة العمليات المستمرة. |
-| `config/queue.php` | اتصالا `database` و`cleaning`، ونوافذ إعادة المحاولة. [7] |
-| `config/broadcasting.php` | تكوين Pusher من متغيرات البيئة. [9] |
-| `frontend/src/components/DataExplorer.jsx` | الطلبات الدورية، شريطا حالة العملية، الاستئناف والتنزيل. [5] |
-| `frontend/src/api/echo.js` | تهيئة Echo وتفويض القنوات الخاصة برمز Sanctum. [10] |
+| `app/Http/Controllers/Api` | HTTP endpoints for registration, documents, querying, cleaning, export, reports, and the advisor. |
+| `app/Services/DataCleansingOperationService.php` | Creating the cleaning operation, verifying ownership, and preventing a parallel operation on the same sheet. [11] |
+| `app/Services/SheetExportService.php` | Creating a persistent export record and preventing parallel exports for the same sheet. [12] |
+| `app/Jobs/ProcessDataCleansingBatchJob.php` | Creating the snapshot, cleaning each batch, and then scheduling the next batch. [2] |
+| `app/Jobs/ProcessSheetExportJob.php` | Generating the XLSX file and updating the export record and the sheet status. [3] |
+| `app/Models/DataCleansingOperation.php` and `SheetExport.php` | Representing the state of the persistent operations. |
+| `config/queue.php` | The `database` and `cleaning` connections, and the retry windows. [7] |
+| `config/broadcasting.php` | Pusher configuration from environment variables. [9] |
+| `frontend/src/components/DataExplorer.jsx` | Periodic requests, the two operation status bars, resume, and download. [5] |
+| `frontend/src/api/echo.js` | Echo setup and authorization of private channels with the Sanctum token. [10] |
 
-## 3. نموذج البيانات وحالات العمليات
+## 3. Data Model and Operation States
 
-يحفظ النظام عمليتي التنظيف والتصدير كسجلين مستقلين قابلين للقراءة بعد إعادة تحميل المتصفح. لا تعتمد الواجهة على حالة مؤقتة أو على وصول حدث WebSocket كي تستعيد رابط التنزيل أو معرفة تقدم التنظيف. [5] [11] [12]
+The system stores the cleaning and export operations as two independent records that can be read again after a browser reload. The frontend does not depend on temporary state or on a WebSocket event arriving in order to recover the download link or learn the cleaning progress. [5] [11] [12]
 
 ```mermaid
 stateDiagram-v2
     [*] --> queued
-    queued --> snapshotting: تنظيف
-    snapshotting --> processing: اكتملت اللقطة
+    queued --> snapshotting: cleaning
+    snapshotting --> processing: snapshot complete
     processing --> completed
     queued --> failed
     snapshotting --> failed
     processing --> failed
-    failed --> queued: استئناف
+    failed --> queued: resume
 ```
 
-| العملية | حالات التنفيذ الأساسية | ضمانات مهمة |
+| Operation | Main execution states | Key guarantees |
 | --- | --- | --- |
-| تنظيف البيانات | `queued`، `snapshotting`، `processing`، `completed`، `failed` | قفل الورقة ومنع تنظيف متوازٍ، إنشاء لقطة، وتخزين مؤشرات التقدم قبل جدولة الدفعة التالية. [2] [11] |
-| تصدير البيانات | `queued`، `processing`، `completed`، `failed` | سجل تصدير UUID، منع تصدير متوازٍ، ملف منتهٍ خلال 24 ساعة افتراضيًا، وتنزيل محمي بالمالك. [3] [12] |
+| Data cleaning | `queued`, `snapshotting`, `processing`, `completed`, `failed` | Locking the sheet and preventing parallel cleaning, creating a snapshot, and storing progress markers before scheduling the next batch. [2] [11] |
+| Data export | `queued`, `processing`, `completed`, `failed` | A UUID export record, no parallel exports, a file that expires after 24 hours by default, and an owner-protected download. [3] [12] |
 
-### تنظيف البيانات على دفعات
+### Batch Data Cleaning
 
-تُنشئ الخدمة سجل عملية بحجم دفعة `250` وتحوّل الورقة إلى حالة `cleaning`. يبدأ العامل بنسخ البيانات إلى `sheet_data_snapshots` على دفعات محدودة، ثم يعالج الصفوف التالية بعد آخر معرف صف مكتمل. لهذا لا تحمل الذاكرة كامل ملف كبير في خطوة واحدة، ويمكن الاستئناف بعد فشل دائم من آخر موضع محفوظ. [2] [11]
+The service creates an operation record with a batch size of `250` and moves the sheet to the `cleaning` state. The worker begins by copying the data into `sheet_data_snapshots` in limited batches, then processes the following rows after the last completed row ID. As a result, memory never holds an entire large file in a single step, and the operation can resume from the last saved position after a permanent failure. [2] [11]
 
-دفعة التنظيف تضبط `tries = 3` و`timeout = 90` ثانية و`backoff = [5, 30, 120]`. أما نافذة `retry_after` لاتصال التنظيف فهي 120 ثانية؛ أبقها أكبر من مهلة المهمة لتجنب معالجة الدفعة نفسها في عاملين متزامنين. [2] [7]
+The cleaning batch sets `tries = 3`, `timeout = 90` seconds, and `backoff = [5, 30, 120]`. The `retry_after` window for the cleaning connection is 120 seconds; keep it greater than the job timeout to avoid the same batch being processed by two workers at once. [2] [7]
 
-### تصدير البيانات المستمر
+### Persistent Data Export
 
-ينشئ طلب التصدير سجلًا أولًا ثم يرسل `ProcessSheetExportJob` إلى اتصال الطابور الافتراضي. تُحدّث المهمة الحالة من `queued` إلى `processing` ثم `completed`، وتعيد حالة الورقة إلى `ready` عند النجاح أو الفشل. تحدد المهمة مهلة 600 ثانية ومحاولتين وفواصل `15` ثم `60` ثانية. [3] [12]
+An export request first creates a record and then dispatches `ProcessSheetExportJob` to the default queue connection. The job updates the status from `queued` to `processing` and then `completed`, and returns the sheet status to `ready` on success or failure. The job sets a 600-second timeout, two attempts, and back-off intervals of `15` and then `60` seconds. [3] [12]
 
-## 4. المصادقة والعزل والبث الخاص
+## 4. Authentication, Isolation, and Private Broadcasting
 
-تعلن `routes/api.php` التسجيل والدخول فقط كمستويين عامين، بينما تقع بقية المسارات داخل `auth:sanctum`. يضيف Axios الرمز المحفوظ إلى ترويسة `Authorization: Bearer` لجميع طلبات API. تتحقق الخدمات ووحدات التحكم من ملكية الورقة أو المستند عبر المستخدم الحالي؛ لا تعتمد على معرف المورد في عنوان URL وحده. [4] [13]
+`routes/api.php` declares only registration and login as public routes, while all other routes sit inside `auth:sanctum`. Axios adds the stored token to the `Authorization: Bearer` header for all API requests. Services and controllers verify ownership of the sheet or document through the current user; they do not rely on the resource ID in the URL alone. [4] [13]
 
-تعرّف Laravel قناة خاصة باسم `user.{id}`. تفوض تهيئة البث طلب القناة تحت `POST /api/broadcasting/auth` باستخدام وسيطي `api` و`auth:sanctum`، وتسمح بالاشتراك فقط عندما يطابق المستخدم المصادق عليه معرف القناة. [10] [14]
+Laravel defines a private channel named `user.{id}`. The broadcasting configuration authorizes the channel request under `POST /api/broadcasting/auth` using the `api` and `auth:sanctum` middleware, and allows subscription only when the authenticated user matches the channel ID. [10] [14]
 
-| الحدث | القناة | الاستخدام |
+| Event | Channel | Use |
 | --- | --- | --- |
-| `export.completed` | `private-user.{id}` | إشعار الواجهة بأن ملف المستخدم جاهز للتنزيل. [15] |
-| `cleansing.completed` | `private-user.{id}` | تنبيه الواجهة إلى اكتمال تنظيف الورقة وإعادة قراءة البيانات. [16] |
-| `cleansing.failed` | `private-user.{id}` | إعلام المستخدم أن عملية التنظيف تحتاج استئنافاً أو مراجعة. [16] |
+| `export.completed` | `private-user.{id}` | Notifies the frontend that the user's file is ready to download. [15] |
+| `cleansing.completed` | `private-user.{id}` | Alerts the frontend that sheet cleaning has completed and that the data should be re-read. [16] |
+| `cleansing.failed` | `private-user.{id}` | Informs the user that the cleaning operation needs to be resumed or reviewed. [16] |
 
-## 5. التشغيل المحلي على MySQL مع XAMPP
+## 5. Local Setup on MySQL with XAMPP
 
-### 5.1 المتطلبات
+### 5.1 Requirements
 
-شغّل خدمتي **Apache** و**MySQL** من XAMPP Control Panel. يلزم PHP `^8.2` وComposer وNode.js وnpm. يعتمد المشروع على Laravel وSanctum وOpenSpout وحزمة `pusher/pusher-php-server` في الخادم، وعلى Echo و`pusher-js` في الواجهة. [17] [18]
+Start the **Apache** and **MySQL** services from the XAMPP Control Panel. You need PHP `^8.2`, Composer, Node.js, and npm. The project depends on Laravel, Sanctum, OpenSpout, and the `pusher/pusher-php-server` package on the server, and on Echo and `pusher-js` in the frontend. [17] [18]
 
-### 5.2 إنشاء قاعدة البيانات
+### 5.2 Create the Database
 
-من phpMyAdmin في `http://localhost/phpmyadmin`، أنشئ قاعدة باسم `b2b_saas` بترميز `utf8mb4`. يمكن اختيار اسم آخر إذا عُدلت قيمة `DB_DATABASE` في `.env` لتطابقه.
+From phpMyAdmin at `http://localhost/phpmyadmin`, create a database named `b2b_saas` with the `utf8mb4` character set. You may choose another name if you change the `DB_DATABASE` value in `.env` to match.
 
-> لا تنفذ `php artisan migrate:fresh` على قاعدة MySQL تحتوي بيانات عمل؛ الأمر يحذف الجداول قبل إعادة إنشائها. للاعتيادي بعد وصول تحديث جديد، استخدم `php artisan migrate` فقط.
+> Do not run `php artisan migrate:fresh` on a MySQL database that holds working data; the command drops the tables before recreating them. For routine updates after pulling a new change, use `php artisan migrate` only.
 
-### 5.3 ملف البيئة الخلفي
+### 5.3 Backend Environment File
 
-أنشئ ملف `.env` مرة واحدة من نموذج البيئة، ثم ضع الإعدادات المحلية التالية. هذه أمثلة وليست مفاتيح فعلية:
+Create the `.env` file once from the environment template, then set the following local configuration. These are examples, not real keys:
 
 ```powershell
 Copy-Item .env.example .env
@@ -141,7 +140,7 @@ FILESYSTEM_DISK=local
 BROADCAST_CONNECTION=log
 ```
 
-ثم امسح ذاكرة الإعداد ونفذ الترحيلات وشغّل الخدمة:
+Then clear the configuration cache, run the migrations, and start the service:
 
 ```powershell
 php artisan optimize:clear
@@ -149,38 +148,38 @@ php artisan migrate
 php artisan serve
 ```
 
-تشمل الترحيلات الجديدة جداول عمليات التنظيف والتصدير؛ لا تنس تشغيلها بعد سحب تغيير يحوي migration جديدًا. [8]
+The new migrations include the cleaning and export operation tables; do not forget to run them after pulling a change that contains a new migration. [8]
 
-### 5.4 تشغيل الطابور
+### 5.4 Run the Queues
 
-افتح نافذتين جديدتين من جذر المشروع. لا تكتفِ بعامل واحد يستمع إلى قائمة `default`، لأن تنظيف البيانات يستخدم اتصالًا وقائمة مخصصين.
+Open two new windows from the project root. Do not settle for a single worker listening on the `default` queue, because data cleaning uses a dedicated connection and queue.
 
 ```powershell
-# نافذة 1: الاستيراد والتصدير والمهام العامة
+# Window 1: import, export, and general tasks
 php artisan queue:work database --queue=default --tries=3 --timeout=600 --sleep=1
 ```
 
 ```powershell
-# نافذة 2: اللقطة والتنظيف على دفعات
+# Window 2: snapshot and batch cleaning
 php artisan queue:work cleaning --queue=cleaning --tries=3 --timeout=90 --sleep=1
 ```
 
-| الأمر | متى يستخدم؟ |
+| Command | When to use it |
 | --- | --- |
-| `php artisan queue:failed` | قراءة الوظائف الفاشلة المسجلة. |
-| `php artisan queue:retry all` | إعادة كل الوظائف الفاشلة بعد معالجة سبب الفشل؛ استخدمه بحذر في بيئة مشتركة. |
-| `php artisan queue:restart` | طلب إعادة تشغيل منظمة للعمال بعد تحديث شفرة الخادم؛ شغّل العمال من جديد في بيئة XAMPP المحلية. |
-| `php artisan optimize:clear` | بعد تعديل `.env` أو إعدادات Laravel المخزنة. |
+| `php artisan queue:failed` | Read the recorded failed jobs. |
+| `php artisan queue:retry all` | Retry all failed jobs after fixing the cause of the failure; use with caution in a shared environment. |
+| `php artisan queue:restart` | Request a graceful worker restart after updating server code; in a local XAMPP environment, start the workers again. |
+| `php artisan optimize:clear` | After editing `.env` or cached Laravel configuration. |
 
-### 5.5 تشغيل الواجهة
+### 5.5 Run the Frontend
 
-الواجهة تطبيق Create React App/CRACO، ولذلك تستخدم متغيرات بيئة تبدأ بـ`REACT_APP_` وليس `VITE_`. أنشئ `frontend/.env.local` محليًا:
+The frontend is a Create React App/CRACO application, so it uses environment variables that start with `REACT_APP_` rather than `VITE_`. Create `frontend/.env.local` locally:
 
 ```dotenv
 REACT_APP_API_BASE_URL=http://127.0.0.1:8000/api
 ```
 
-ثم نفذ:
+Then run:
 
 ```powershell
 cd frontend
@@ -188,15 +187,15 @@ npm ci --legacy-peer-deps
 npm start
 ```
 
-تُستخدم `REACT_APP_API_BASE_URL` في Axios، وإلا تصبح القيمة `/api`. وضع عنوان Laravel الكامل ضروري عندما تعمل React على المنفذ 3000 وLaravel على 8000؛ يمنع ذلك خطأ طلب `http://localhost:3000/api/...` بدلاً من الخادم الخلفي. [13]
+`REACT_APP_API_BASE_URL` is used in Axios; otherwise the value becomes `/api`. Setting the full Laravel address is necessary when React runs on port 3000 and Laravel on 8000; this prevents the mistake of requesting `http://localhost:3000/api/...` instead of the backend server. [13]
 
-## 6. إعداد Pusher
+## 6. Pusher Configuration
 
-Pusher **تحسين اختياري للتحديث الفوري**. حتى إذا كان Pusher غير مهيأ أو تعذر الاتصال به، تستمر واجهة `DataExplorer` في متابعة الحالة من API كل 1.5 ثانية طالما أن Laravel والعمال يعملون. [5]
+Pusher is an **optional enhancement for real-time updates**. Even if Pusher is not configured or the connection to it fails, the `DataExplorer` interface keeps tracking status from the API every 1.5 seconds as long as Laravel and the workers are running. [5]
 
-### 6.1 إعداد الخادم
+### 6.1 Server Setup
 
-أنشئ تطبيق Channels في حساب Pusher، وخذ القيم من صفحة مفاتيح التطبيق. لا تضع القيم الحقيقية في Git أو `README` أو لقطة شاشة.
+Create a Channels app in your Pusher account and take the values from the app keys page. Do not put the real values in Git, the `README`, or a screenshot.
 
 ```dotenv
 BROADCAST_CONNECTION=pusher
@@ -207,15 +206,15 @@ PUSHER_APP_CLUSTER=mt1
 PUSHER_SCHEME=https
 PUSHER_PORT=443
 
-# اتركه فارغاً عند استخدام Pusher المستضاف
+# Leave empty when using hosted Pusher
 # PUSHER_HOST=
 ```
 
-التكوين الخلفي يمرر المفتاح والسر والمعرف والـ cluster إلى مشغل `pusher`، ويبني المضيف الافتراضي من cluster إن لم تحدد `PUSHER_HOST`. [9]
+The backend configuration passes the key, secret, ID, and cluster to the `pusher` driver, and builds the default host from the cluster if you do not set `PUSHER_HOST`. [9]
 
-### 6.2 إعداد واجهة React
+### 6.2 React Frontend Setup
 
-أضف القيم التالية إلى `frontend/.env.local`، ثم أعد تشغيل `npm start`:
+Add the following values to `frontend/.env.local`, then restart `npm start`:
 
 ```dotenv
 REACT_APP_API_BASE_URL=http://127.0.0.1:8000/api
@@ -223,102 +222,102 @@ REACT_APP_PUSHER_KEY=your-app-key
 REACT_APP_PUSHER_CLUSTER=mt1
 REACT_APP_PUSHER_FORCE_TLS=true
 
-# اختياري لخادم WebSocket مخصص فقط
+# Optional, only for a custom WebSocket server
 # REACT_APP_PUSHER_HOST=ws.example.test
 # REACT_APP_PUSHER_PORT=443
 ```
 
-لا تضف `PUSHER_APP_SECRET` إلى الواجهة؛ السر مخصص للخادم. لا ينشئ Echo اتصالًا عندما ينقص رمز الدخول أو المفتاح أو cluster، لذلك تحقق من هذه الثلاثة أولًا عند غياب إشعارات اللحظة الحية. [10]
+Do not add `PUSHER_APP_SECRET` to the frontend; the secret is for the server. Echo does not create a connection when the access token, the key, or the cluster is missing, so check these three first when live notifications are absent. [10]
 
-### 6.3 إعادة التشغيل والتحقق
+### 6.3 Restart and Verify
 
-بعد تعديل ملف `.env` الخلفي، نفّذ `php artisan optimize:clear` ثم أعد تشغيل Laravel وعاملي الطابور. بعد تعديل ملف `.env.local` للواجهة، أعد تشغيل React. سجّل الدخول ثم ابدأ تصديرًا أو تنظيفًا، وتحقق من أن طلب تفويض القناة يصل إلى `/api/broadcasting/auth`. يظل نجاح العملية قابلاً للتحقق من نقطة حالة API حتى إن لم يظهر حدث Pusher. [5] [14]
+After editing the backend `.env` file, run `php artisan optimize:clear`, then restart Laravel and the two queue workers. After editing the frontend `.env.local` file, restart React. Sign in, then start an export or a cleaning, and verify that the channel authorization request reaches `/api/broadcasting/auth`. The success of the operation remains verifiable from the API status endpoint even if no Pusher event appears. [5] [14]
 
-## 7. واجهة البيانات وسلوك تجربة المستخدم
+## 7. Data Interface and User Experience Behavior
 
-تستخدم `DataExplorer` تمريرًا أفقيًا مقصودًا عند وجود أعمدة كثيرة، بدلاً من ضغط النص أو تصغير حجم الخط. يبقى عمود رقم السجل ثابتًا في الطرف المناسب للغة RTL، وتظهر حالة العمليات كشرائط مدمجة أعلى الجدول كي لا تحجب مساحة السجلات. [5]
+`DataExplorer` deliberately uses horizontal scrolling when there are many columns, instead of squeezing the text or shrinking the font size. The record-number column stays fixed at the appropriate edge for RTL, and operation status appears as compact bars above the table so that the records area is not blocked. [5]
 
-| عنصر الواجهة | السلوك الحالي |
+| UI element | Current behavior |
 | --- | --- |
-| شريط التصدير | يوضح الانتظار أو المعالجة أو جاهزية الملف، ويوفر تنزيلًا أو إعادة محاولة. |
-| شريط التنظيف | يعرض الحالة والعداد الفعلي وشريط تقدم صغيراً، ويتيح الاستئناف بعد فشل العملية. |
-| تحديث الحالة | polling كل 1.5 ثانية للعمليات النشطة؛ لا يتوقف على نجاح WebSocket. |
-| عرض الجداول | تمرير أفقي عند الضرورة، وعمود تسلسلي ثابت، وترقيم صفحات واضح بالعربية. |
-| الشاشات المتوسطة | Drawer بدلاً من sidebar ثابت حتى يحصل الجدول على مساحة عمل مناسبة. [19] |
+| Export bar | Shows waiting, processing, or file-ready status, and offers a download or a retry. |
+| Cleaning bar | Shows the status, the actual counter, and a small progress bar, and allows resuming after the operation fails. |
+| Status refresh | Polling every 1.5 seconds for active operations; it does not depend on WebSocket success. |
+| Table display | Horizontal scrolling when necessary, a fixed sequence column, and clear Arabic pagination. |
+| Medium screens | A drawer instead of a fixed sidebar so that the table gets a suitable working area. [19] |
 
-## 8. عقد API للعمليات المستمرة
+## 8. API Contract for the Persistent Operations
 
-كل هذه المسارات تقع داخل `auth:sanctum`، وتتطلب `Authorization: Bearer <ACCESS_TOKEN>`. راجع [مرجع API](API_REFERENCE.md) للحمولات وحالات الخطأ التفصيلية. [4]
+All of these routes sit inside `auth:sanctum` and require `Authorization: Bearer <ACCESS_TOKEN>`. See the [API Reference](API_REFERENCE.md) for payloads and detailed error states. [4]
 
-| المهمة | المسار |
+| Task | Route |
 | --- | --- |
-| بدء تنظيف | `POST /api/sheets/{sheetId}/cleanse` |
-| آخر تنظيف | `GET /api/sheets/{sheetId}/cleanse-operation` |
-| حالة تنظيف | `GET /api/sheets/{sheetId}/cleanse-operations/{operationUuid}` |
-| استئناف تنظيف فاشل | `POST /api/sheets/{sheetId}/cleanse-operations/{operationUuid}/resume` |
-| طلب تصدير | `POST /api/sheets/{sheetId}/export` |
-| آخر تصدير | `GET /api/sheets/{sheetId}/exports/latest` |
-| حالة تصدير | `GET /api/sheets/{sheetId}/exports/{exportUuid}` |
-| تنزيل تصدير مكتمل | `GET /api/sheets/{sheetId}/exports/{exportUuid}/download` |
+| Start a cleaning | `POST /api/sheets/{sheetId}/cleanse` |
+| Latest cleaning | `GET /api/sheets/{sheetId}/cleanse-operation` |
+| Cleaning status | `GET /api/sheets/{sheetId}/cleanse-operations/{operationUuid}` |
+| Resume a failed cleaning | `POST /api/sheets/{sheetId}/cleanse-operations/{operationUuid}/resume` |
+| Request an export | `POST /api/sheets/{sheetId}/export` |
+| Latest export | `GET /api/sheets/{sheetId}/exports/latest` |
+| Export status | `GET /api/sheets/{sheetId}/exports/{exportUuid}` |
+| Download a completed export | `GET /api/sheets/{sheetId}/exports/{exportUuid}/download` |
 
-## 9. حل المشكلات
+## 9. Troubleshooting
 
-| المظهر | التشخيص المنهجي | الإجراء |
+| Symptom | Systematic diagnosis | Action |
 | --- | --- | --- |
-| الطلبات تذهب إلى `localhost:3000/api` وتفشل 404 | عنوان API للواجهة غير مهيأ. | أضف `REACT_APP_API_BASE_URL=http://127.0.0.1:8000/api` وأعد تشغيل React. |
-| تصدير أو رفع عالق في الانتظار | عامل `default` غير شغال أو متصل بقاعدة مختلفة. | شغّل عامل `database/default`، وتحقق من `jobs` و`failed_jobs`. |
-| تنظيف عالق في الانتظار | عامل `cleaning` غير شغال. | شغّل العامل الثاني مع `cleaning --queue=cleaning`. |
-| التنظيف فشل | حدث فشل في دفعة أو استثناء محفوظ. | راجع `storage/logs/laravel.log`، ثم استخدم مسار أو زر الاستئناف بعد حل السبب. |
-| Pusher يفشل أو لا يظهر إشعار | مفتاح أو cluster أو TLS أو تفويض القناة غير صحيح. | تحقق من متغيرات الخلفية والواجهة، ومن `/api/broadcasting/auth`؛ ستبقى المتابعة الدورية بديلًا وظيفيًا. |
-| خطأ SSL من PHP عند مزود خارجي | مسار CA bundle غير مضبوط في PHP/XAMPP. | ثبّت CA bundle موثوقًا واضبط `curl.cainfo` و`openssl.cafile` في `php.ini` ثم أعد تشغيل Apache. |
-| المستشار يعرض "الموقع غير مدعوم" | المزود الخارجي يرفض منطقة التشغيل. | هذه سياسة للمزود وليست مشكلة queue أو Pusher؛ استخدم مزودًا أو نقطة نهاية مدعومة قانونيًا. |
+| Requests go to `localhost:3000/api` and fail with 404 | The frontend's API address is not configured. | Add `REACT_APP_API_BASE_URL=http://127.0.0.1:8000/api` and restart React. |
+| An export or upload is stuck waiting | The `default` worker is not running or is connected to a different database. | Run the `database/default` worker, and check `jobs` and `failed_jobs`. |
+| A cleaning is stuck waiting | The `cleaning` worker is not running. | Run the second worker with `cleaning --queue=cleaning`. |
+| Cleaning failed | A batch failure or a stored exception occurred. | Check `storage/logs/laravel.log`, then use the resume route or button after resolving the cause. |
+| Pusher fails or no notification appears | The key, cluster, TLS, or channel authorization is incorrect. | Check the backend and frontend variables and `/api/broadcasting/auth`; periodic polling remains a functional fallback. |
+| SSL error from PHP with an external provider | The CA bundle path is not set in PHP/XAMPP. | Install a trusted CA bundle and set `curl.cainfo` and `openssl.cafile` in `php.ini`, then restart Apache. |
+| The advisor shows "location not supported" | The external provider rejects the operating region. | This is a provider policy, not a queue or Pusher problem; use a legally supported provider or endpoint. |
 
-## 10. الاختبارات والجودة
+## 10. Tests and Quality
 
-توجد اختبارات مميزة لعمليات التنظيف والتصدير وعقد البث وحماية التنزيل وتكوين المستشار. شغّل الاختبارات من جذر Laravel باستخدام بيئة اختبار معزولة، ولا تستخدم أمر تدمير أو ترحيل قسري على قاعدة MySQL الفعلية من أجل الاختبارات. [20]
+There are dedicated tests for the cleaning and export operations, the broadcasting contract, download protection, and advisor configuration. Run the tests from the Laravel root using an isolated test environment, and do not use a destructive or forced migration command on the real MySQL database for testing. [20]
 
 ```powershell
 php artisan test
 ```
 
-قبل التسليم، راقب نجاح الاختبارات وبناء الواجهة:
+Before delivery, confirm that the tests pass and that the frontend builds:
 
 ```powershell
 cd frontend
 npm run build
 ```
 
-## 11. قائمة جاهزية الإنتاج
+## 11. Production Readiness Checklist
 
-| الأولوية | الإجراء |
+| Priority | Action |
 | --- | --- |
-| حرجة | استخدم MySQL مُداراً أو إعداد نسخ احتياطي موثوقاً بدلاً من ملف قاعدة محلي. |
-| حرجة | انقل مفاتيح Pusher والذكاء الاصطناعي إلى مدير أسرار، ولا تدخلها ضمن build الواجهة. |
-| عالية | شغّل عاملين أو خدمة supervisor مناسبة لتشغيل `default` و`cleaning` باستمرار. |
-| عالية | راقب `failed_jobs` ومدة المهمة وحجم قاعدة البيانات، واضبط النسخ الاحتياطي للملفات المرفوعة والمصدرة. |
-| عالية | استبدل التخزين المحلي بتخزين دائم مشترك إذا شُغلت عدة نسخ من التطبيق. |
-| متوسطة | راقب سياسات مزود الذكاء الاصطناعي والمنطقة قبل تفعيل الميزة تجارياً. |
-| متوسطة | أضف CI لتشغيل اختبارات Laravel وبناء واجهة React عند كل Pull Request. |
+| Critical | Use managed MySQL or a reliable backup setup instead of a local database file. |
+| Critical | Move the Pusher and AI keys to a secrets manager, and do not include them in the frontend build. |
+| High | Run two workers or an appropriate supervisor service to keep `default` and `cleaning` running continuously. |
+| High | Monitor `failed_jobs`, job duration, and database size, and set up backups for uploaded and exported files. |
+| High | Replace local storage with shared persistent storage if multiple instances of the application are run. |
+| Medium | Review the AI provider's policies and supported regions before enabling the feature commercially. |
+| Medium | Add CI to run the Laravel tests and build the React frontend on every pull request. |
 
-## المراجع
+## References
 
-[1]: ../app/Jobs/ProcessDatasetJob.php "معالجة المستندات في الخلفية"
-[2]: ../app/Jobs/ProcessDataCleansingBatchJob.php "دفعات التنظيف واللقطة والاستئناف"
-[3]: ../app/Jobs/ProcessSheetExportJob.php "عملية التصدير المستمرة"
-[4]: ../routes/api.php "المسارات المحمية في API"
-[5]: ../frontend/src/components/DataExplorer.jsx "واجهة متابعة العمليات واستكشاف البيانات"
-[6]: ../config/queue.php "اتصال الطابور الافتراضي"
-[7]: ../config/queue.php "اتصال cleaning وإعدادات retry_after"
-[8]: ../database/migrations/ "ترحيلات قاعدة البيانات"
-[9]: ../config/broadcasting.php "تكوين Pusher الخلفي"
-[10]: ../frontend/src/api/echo.js "Laravel Echo وتفويض القنوات"
-[11]: ../app/Services/DataCleansingOperationService.php "بدء عملية التنظيف ومنع التوازي"
-[12]: ../app/Services/SheetExportService.php "بدء التصدير المحفوظ"
-[13]: ../frontend/src/api/axios.js "عنوان API ورمز Sanctum"
-[14]: ../bootstrap/app.php "تسجيل مسار تفويض البث"
-[15]: ../app/Events/ExportCompleted.php "حدث اكتمال التصدير"
-[16]: ../app/Events/CleansingCompleted.php "حدث اكتمال التنظيف"
-[17]: ../composer.json "متطلبات PHP وPusher"
-[18]: ../frontend/package.json "تبعات واجهة React"
-[19]: ../frontend/src/layouts/DashboardLayout.jsx "التخطيط المتجاوب"
-[20]: ../tests/Feature/ "اختبارات العمليات والبث"
+[1]: ../app/Jobs/ProcessDatasetJob.php "Background document processing"
+[2]: ../app/Jobs/ProcessDataCleansingBatchJob.php "Cleaning batches, snapshot, and resume"
+[3]: ../app/Jobs/ProcessSheetExportJob.php "Persistent export operation"
+[4]: ../routes/api.php "Protected API routes"
+[5]: ../frontend/src/components/DataExplorer.jsx "Operation tracking and data exploration UI"
+[6]: ../config/queue.php "Default queue connection"
+[7]: ../config/queue.php "cleaning connection and retry_after settings"
+[8]: ../database/migrations/ "Database migrations"
+[9]: ../config/broadcasting.php "Backend Pusher configuration"
+[10]: ../frontend/src/api/echo.js "Laravel Echo and channel authorization"
+[11]: ../app/Services/DataCleansingOperationService.php "Starting the cleaning operation and preventing parallelism"
+[12]: ../app/Services/SheetExportService.php "Starting a persistent export"
+[13]: ../frontend/src/api/axios.js "API address and Sanctum token"
+[14]: ../bootstrap/app.php "Registering the broadcast authorization route"
+[15]: ../app/Events/ExportCompleted.php "Export completed event"
+[16]: ../app/Events/CleansingCompleted.php "Cleaning completed event"
+[17]: ../composer.json "PHP and Pusher requirements"
+[18]: ../frontend/package.json "React frontend dependencies"
+[19]: ../frontend/src/layouts/DashboardLayout.jsx "Responsive layout"
+[20]: ../tests/Feature/ "Operation and broadcasting tests"

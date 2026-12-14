@@ -1,22 +1,21 @@
-# مرجع واجهة API
+# API Reference
 
-**إعداد:** Manus AI
-**آخر مراجعة للشفرة:** 27 أغسطس 2026
-**الالتزام المرجعي:** `012b183`
+**Last code review:** August 27, 2026
+**Reference commit:** `012b183`
 
-يوثق هذا المرجع نقاط النهاية المعلنة في `routes/api.php`. العنوان المحلي المعتاد هو:
+This reference documents the endpoints declared in `routes/api.php`. The usual local address is:
 
 ```text
 http://127.0.0.1:8000/api
 ```
 
-> أمثلة هذا المستند توضيحية. لا تضع رمز Sanctum أو مفاتيح Pusher أو مفاتيح مزود الذكاء الاصطناعي في الكود أو المستودع أو السجلات.
+> The examples in this document are illustrative. Do not put the Sanctum token, Pusher keys, or AI provider keys in code, the repository, or logs.
 
-## 1. قواعد عامة
+## 1. General Rules
 
-### الترويسات
+### Headers
 
-أرسل الترويسات التالية إلى كل مسار محمي:
+Send the following headers to every protected route:
 
 ```http
 Accept: application/json
@@ -24,30 +23,30 @@ Content-Type: application/json
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-استخدم `multipart/form-data` فقط عند رفع ملف. التسجيل والدخول هما المساران العامان الوحيدان؛ كل مسارات المستندات والورقات والتقارير والذكاء الاصطناعي محمية بـSanctum. [1]
+Use `multipart/form-data` only when uploading a file. Registration and login are the only public routes; all document, sheet, report, and AI routes are protected by Sanctum. [1]
 
-| رمز HTTP | التفسير المعتاد |
+| HTTP code | Usual interpretation |
 | --- | --- |
-| `200` | تمت قراءة مورد أو تنفيذ طلب متزامن بنجاح. |
-| `201` | أنشئ مورد مثل حساب أو تقرير. |
-| `202` | قبل الخادم عملية خلفية؛ تابع حالة العملية بدل انتظارها. |
-| `401` | رمز الدخول غائب أو غير صالح. |
-| `404` | مورد غير موجود أو لا يملكه المستخدم. |
-| `409` | عملية أو مورد بحالة لا تسمح بالطلب، مثل تنزيل تصدير غير مكتمل. |
-| `410` | رابط أو ملف التصدير انتهت صلاحيته. |
-| `422` | بيانات إدخال غير صالحة أو توجد عملية نشطة متعارضة. |
-| `500` | فشل داخلي أو تكامل خارجي؛ راجع سجل الخادم دون عرضه للمستخدم النهائي. |
+| `200` | A resource was read or a synchronous request was executed successfully. |
+| `201` | A resource such as an account or a report was created. |
+| `202` | The server accepted a background operation; track the operation's status instead of waiting for it. |
+| `401` | The access token is missing or invalid. |
+| `404` | The resource does not exist or is not owned by the user. |
+| `409` | An operation or resource is in a state that does not allow the request, such as downloading an incomplete export. |
+| `410` | The export link or file has expired. |
+| `422` | The input data is invalid, or a conflicting active operation exists. |
+| `500` | An internal failure or an external integration failure; check the server log without showing it to the end user. |
 
-## 2. المصادقة
+## 2. Authentication
 
-| الطريقة | المسار | المصادقة | الغرض |
+| Method | Route | Authentication | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/register` | لا | إنشاء حساب ورمز وصول. |
-| `POST` | `/login` | لا | تسجيل الدخول وإرجاع رمز وصول. |
-| `POST` | `/logout` | مطلوبة | إبطال رمز الجلسة الحالية. |
-| `GET` | `/user` | مطلوبة | جلب المستخدم الحالي. |
+| `POST` | `/register` | No | Create an account and an access token. |
+| `POST` | `/login` | No | Sign in and return an access token. |
+| `POST` | `/logout` | Required | Revoke the current session token. |
+| `GET` | `/user` | Required | Fetch the current user. |
 
-### إنشاء حساب
+### Create an Account
 
 ```http
 POST /register
@@ -56,14 +55,14 @@ Content-Type: application/json
 
 ```json
 {
-  "name": "أحمد محمد",
+  "name": "Ahmed Mohammed",
   "email": "ahmed@example.com",
   "password": "StrongPass123",
   "password_confirmation": "StrongPass123"
 }
 ```
 
-### تسجيل الدخول
+### Sign In
 
 ```http
 POST /login
@@ -77,18 +76,18 @@ Content-Type: application/json
 }
 ```
 
-تحفظ الواجهة الرمز وتضيفه لاحقاً تحت ترويسة Bearer. [2] [3]
+The frontend stores the token and adds it later under the Bearer header. [2] [3]
 
-## 3. المستندات واستعلام الورقة
+## 3. Documents and Sheet Queries
 
-| الطريقة | المسار | الغرض |
+| Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/documents` | قائمة مستندات المستخدم. |
-| `POST` | `/documents` | رفع CSV/XLS/XLSX وبدء معالجة خلفية. |
-| `GET` | `/documents/{id}` | قراءة مستند يملكه المستخدم. |
-| `POST` | `/sheets/{sheetId}/query` | بحث وتصفية وتقسيم صفوف ورقة يملكها المستخدم. |
+| `GET` | `/documents` | List the user's documents. |
+| `POST` | `/documents` | Upload a CSV/XLS/XLSX file and start background processing. |
+| `GET` | `/documents/{id}` | Read a document owned by the user. |
+| `POST` | `/sheets/{sheetId}/query` | Search, filter, and paginate the rows of a sheet owned by the user. |
 
-### رفع ملف
+### Upload a File
 
 ```http
 POST /documents
@@ -96,13 +95,13 @@ Authorization: Bearer <ACCESS_TOKEN>
 Content-Type: multipart/form-data
 ```
 
-| الحقل | مطلوب | الوصف |
+| Field | Required | Description |
 | --- | --- | --- |
-| `file` | نعم | ملف `csv` أو `xls` أو `xlsx` بحجم أقصى 20 MB. |
+| `file` | Yes | A `csv`, `xls`, or `xlsx` file with a maximum size of 20 MB. |
 
-يعيد الخادم `202 Accepted` مع معرف المستند. تابع حالته لاحقاً؛ لا يعني القبول أن التنميط أو التقرير اكتمل. [4]
+The server returns `202 Accepted` with the document ID. Track its status afterward; acceptance does not mean that profiling or the report has completed. [4]
 
-### استعلام البيانات الخام
+### Query Raw Data
 
 ```http
 POST /sheets/{sheetId}/query
@@ -122,13 +121,13 @@ Content-Type: application/json
 }
 ```
 
-العوامل المدعومة تشمل `=` و`!=` و`>` و`>=` و`<` و`<=` و`like` و`is_null` و`not_null`. تعرض الواجهة 15 سجلًا افتراضيًا، وتتحقق الخدمة من ملكية الورقة قبل تنفيذ الاستعلام. [5] [6]
+The supported operators include `=`, `!=`, `>`, `>=`, `<`, `<=`, `like`, `is_null`, and `not_null`. The frontend displays 15 records by default, and the service verifies ownership of the sheet before executing the query. [5] [6]
 
-## 4. عمليات تنظيف البيانات المستمرة
+## 4. Persistent Data Cleaning Operations
 
-يعيد بدء التنظيف عملية محفوظة ذات `id` من نوع UUID. لا تنتظر HTTP اكتمال المهمة؛ استخدم مسار الحالة حتى تصل العملية إلى `completed` أو `failed`. لا يسمح النظام بأكثر من عملية تنظيف نشطة للورقة نفسها. [7] [8]
+Starting a cleaning returns a persistent operation with an `id` of type UUID. HTTP does not wait for the job to finish; use the status route until the operation reaches `completed` or `failed`. The system does not allow more than one active cleaning operation for the same sheet. [7] [8]
 
-### بدء التنظيف
+### Start a Cleaning
 
 ```http
 POST /sheets/{sheetId}/cleanse
@@ -140,19 +139,19 @@ Content-Type: application/json
 {
   "action": "fill_nulls",
   "column": "Region",
-  "default_value": "غير محدد"
+  "default_value": "Unspecified"
 }
 ```
 
-| الحقل | مطلوب | القيم أو القيود |
+| Field | Required | Values or constraints |
 | --- | --- | --- |
-| `action` | نعم | `trim_spaces` أو `fill_nulls` أو `remove_duplicates`. |
-| `column` | نعم | اسم عمود موجود في الورقة. |
-| `default_value` | مشروط | مطلوب عند `fill_nulls`. |
+| `action` | Yes | `trim_spaces`, `fill_nulls`, or `remove_duplicates`. |
+| `column` | Yes | The name of a column that exists in the sheet. |
+| `default_value` | Conditional | Required when the action is `fill_nulls`. |
 
-يعيد الخادم `202` وحمولة `operation`. تنفذ العملية على قائمة `cleaning`، وتنشئ لقطة قبل التعديل، وتنتقل عادةً بين `queued` ثم `snapshotting` ثم `processing`. [7] [8]
+The server returns `202` and an `operation` payload. The operation runs on the `cleaning` queue, creates a snapshot before modification, and usually moves from `queued` to `snapshotting` and then `processing`. [7] [8]
 
-### قراءة آخر عملية أو حالة عملية محددة
+### Read the Latest Operation or a Specific Operation's Status
 
 ```http
 GET /sheets/{sheetId}/cleanse-operation
@@ -160,7 +159,7 @@ GET /sheets/{sheetId}/cleanse-operations/{operationUuid}
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-تشمل حمولة العملية الحقول التالية:
+The operation payload includes the following fields:
 
 ```json
 {
@@ -178,31 +177,31 @@ Authorization: Bearer <ACCESS_TOKEN>
 }
 ```
 
-احسب واجهة المستخدم التقدم من عداد السجلات المرتبط بالمرحلة الحالية: استخدم `snapshot_processed_rows` في حالة `snapshotting`، و`processed_rows` في حالة `processing`. [3] [7]
+The user interface computes progress from the record counter that matches the current stage: use `snapshot_processed_rows` in the `snapshotting` state, and `processed_rows` in the `processing` state. [3] [7]
 
-### استئناف عملية فاشلة
+### Resume a Failed Operation
 
 ```http
 POST /sheets/{sheetId}/cleanse-operations/{operationUuid}/resume
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-يعيد هذا المسار `202` فقط عندما تكون العملية في حالة فشل. يعيد تعيين الحالة ويرسل الدفعة التالية، مستأنفًا من آخر مؤشر محفوظ بدلاً من بدء كل شيء من الصفر. [7] [8]
+This route returns `202` only when the operation is in a failed state. It resets the status and dispatches the next batch, resuming from the last saved marker instead of starting everything from zero. [7] [8]
 
-## 5. عمليات التصدير المستمرة
+## 5. Persistent Export Operations
 
-التصدير عملية محفوظة مستقلة لكل ورقة. يمنع الخادم طلب تصدير آخر للورقة نفسها أثناء `queued` أو `processing`. عند الإكمال يصبح التنزيل محمياً بملكية المستخدم ومعرّف التصدير، وينتهي الملف افتراضيًا بعد 24 ساعة. [9] [10]
+An export is an independent persistent operation for each sheet. The server prevents another export request for the same sheet while one is `queued` or `processing`. Once complete, the download is protected by user ownership and the export ID, and the file expires after 24 hours by default. [9] [10]
 
-### طلب التصدير
+### Request an Export
 
 ```http
 POST /sheets/{sheetId}/export
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-يعيد الخادم `202` وحمولة `export` بحالة `queued`، ثم يعالج عامل الطابور الافتراضي المهمة.
+The server returns `202` and an `export` payload with the status `queued`, and then the default queue worker processes the job.
 
-### متابعة التصدير
+### Track an Export
 
 ```http
 GET /sheets/{sheetId}/exports/latest
@@ -210,7 +209,7 @@ GET /sheets/{sheetId}/exports/{exportUuid}
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-مثال حمولة تصدير مكتمل:
+An example payload for a completed export:
 
 ```json
 {
@@ -224,52 +223,52 @@ Authorization: Bearer <ACCESS_TOKEN>
 }
 ```
 
-### تنزيل تصدير مكتمل
+### Download a Completed Export
 
 ```http
 GET /sheets/{sheetId}/exports/{exportUuid}/download
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-يعيد هذا المسار الملف فقط بعد اكتمال العملية، وبعد التحقق من ملكية الورقة والتصدير. قد يعيد `409` إذا لم يكتمل التصدير، أو `410` عند انتهاء الصلاحية، أو `404` إذا لم يعد الملف موجودًا. [9]
+This route returns the file only after the operation has completed and after verifying ownership of both the sheet and the export. It may return `409` if the export has not completed, `410` when it has expired, or `404` if the file no longer exists. [9]
 
-## 6. التقارير والمستشار الذكي
+## 6. Reports and the AI Advisor
 
-| الطريقة | المسار | الغرض |
+| Method | Route | Purpose |
 | --- | --- | --- |
-| `GET` | `/reports/summary` | ملخص لوحة التحكم. |
-| `GET` | `/reports` | قائمة تقارير المستخدم. |
-| `GET` | `/reports/{reportId}` | تقرير يملكه المستخدم. |
-| `POST` | `/reports/{documentId}/generate` | تقرير مخصص. |
-| `POST` | `/ai/chats` | إنشاء أو استعادة محادثة لتقرير. |
-| `POST` | `/ai/chats/{chatId}/ask` | سؤال المساعد ضمن سياق التقرير. |
-| `GET` | `/ai/chats/{chatId}` | قراءة محادثة يملكها المستخدم. |
+| `GET` | `/reports/summary` | Dashboard summary. |
+| `GET` | `/reports` | List the user's reports. |
+| `GET` | `/reports/{reportId}` | A report owned by the user. |
+| `POST` | `/reports/{documentId}/generate` | A custom report. |
+| `POST` | `/ai/chats` | Create or restore a conversation for a report. |
+| `POST` | `/ai/chats/{chatId}/ask` | Ask the assistant within the report's context. |
+| `GET` | `/ai/chats/{chatId}` | Read a conversation owned by the user. |
 
-يرتبط المستشار الذكي بسياق التقرير ولا ينبغي أن يعرض معلومات غير موجودة فيه. إذا فشل مزود خارجي أو رفض منطقة التشغيل، يعيد API خطأ مناسباً ولا علاقة لذلك بحالة Pusher أو عامل الطابور. [11]
+The AI advisor is tied to the report's context and should not present information that is not in it. If an external provider fails or rejects the operating region, the API returns an appropriate error, which has nothing to do with Pusher's state or the queue worker. [11]
 
-## 7. البث الفوري وتفويض القناة
+## 7. Real-Time Broadcasting and Channel Authorization
 
-لا توجد نقطة API عامة يجب أن تستدعيها الواجهة يدويًا للاشتراك. ينشئ Echo اتصال Pusher عندما تتوفر قيم `REACT_APP_PUSHER_KEY` و`REACT_APP_PUSHER_CLUSTER` ورمز المستخدم، ثم يستدعي داخليًا:
+There is no public API endpoint that the frontend needs to call manually in order to subscribe. Echo creates the Pusher connection when the values of `REACT_APP_PUSHER_KEY` and `REACT_APP_PUSHER_CLUSTER` and the user's token are available, and then internally calls:
 
 ```http
 POST /api/broadcasting/auth
 Authorization: Bearer <ACCESS_TOKEN>
 ```
 
-القناة هي `private-user.{id}`. الأحداث المعلنة حاليًا هي `export.completed` و`cleansing.completed` و`cleansing.failed`. تبقى متابعة API الدورية هي المصدر الموثوق للحالة عند غياب Pusher أو تأخره. [12] [13]
+The channel is `private-user.{id}`. The events currently announced are `export.completed`, `cleansing.completed`, and `cleansing.failed`. Periodic API polling remains the reliable source of status when Pusher is absent or delayed. [12] [13]
 
-## المراجع
+## References
 
-[1]: ../routes/api.php "المسارات المحمية بـSanctum"
-[2]: ../app/Http/Controllers/Api/AuthController.php "التسجيل والدخول والخروج"
-[3]: ../frontend/src/api/axios.js "Axios ورمز الدخول"
-[4]: ../app/Http/Controllers/Api/DocumentController.php "رفع المستند"
-[5]: ../app/Http/Controllers/Api/SheetQueryController.php "استعلام الورقة"
-[6]: ../frontend/src/components/DataExplorer.jsx "عرض النتائج والفلترة"
-[7]: ../app/Http/Controllers/Api/DataCleansingController.php "عقد عمليات التنظيف"
-[8]: ../app/Jobs/ProcessDataCleansingBatchJob.php "التنظيف الدفعي والاستئناف"
-[9]: ../app/Http/Controllers/Api/ExportController.php "عقد التصدير والتنزيل"
-[10]: ../app/Jobs/ProcessSheetExportJob.php "إنشاء ملف التصدير وصلاحيته"
-[11]: ../app/Http/Controllers/Api/AiChatController.php "المحادثات والمستشار"
-[12]: ../bootstrap/app.php "تسجيل مسار تفويض البث"
-[13]: ../tests/Feature/BroadcastingIntegrationTest.php "القنوات والأحداث المصرح بها"
+[1]: ../routes/api.php "Routes protected by Sanctum"
+[2]: ../app/Http/Controllers/Api/AuthController.php "Registration, login, and logout"
+[3]: ../frontend/src/api/axios.js "Axios and the access token"
+[4]: ../app/Http/Controllers/Api/DocumentController.php "Document upload"
+[5]: ../app/Http/Controllers/Api/SheetQueryController.php "Sheet query"
+[6]: ../frontend/src/components/DataExplorer.jsx "Result display and filtering"
+[7]: ../app/Http/Controllers/Api/DataCleansingController.php "Cleaning operations contract"
+[8]: ../app/Jobs/ProcessDataCleansingBatchJob.php "Batch cleaning and resume"
+[9]: ../app/Http/Controllers/Api/ExportController.php "Export and download contract"
+[10]: ../app/Jobs/ProcessSheetExportJob.php "Export file generation and expiry"
+[11]: ../app/Http/Controllers/Api/AiChatController.php "Conversations and the advisor"
+[12]: ../bootstrap/app.php "Registering the broadcast authorization route"
+[13]: ../tests/Feature/BroadcastingIntegrationTest.php "Authorized channels and events"
