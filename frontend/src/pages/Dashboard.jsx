@@ -105,7 +105,7 @@ export default function Dashboard() {
   const totalReports = stats?.total_reports || 0;
   const recentReports = Array.isArray(stats?.recent_reports) ? stats.recent_reports : [];
   const processingDocuments = documents.filter((document) =>
-    ['pending', 'processing'].includes(document.status) && !document.profile_report_id
+    ['pending', 'processing'].includes(document.status)
   );
 
   return (
@@ -157,12 +157,14 @@ export default function Dashboard() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
                   <p className="mt-1 text-xs text-[#62544A]">
-                    {document.status === 'pending' ? 'بانتظار بدء المعالجة' : 'يجري تحليل البيانات وإنشاء التقرير'}
+                    {document.profile_report_id
+                      ? 'تم إنشاء التقرير ويجري استكمال التحليل النهائي.'
+                      : document.status === 'pending' ? 'بانتظار بدء المعالجة' : 'يجري تحليل البيانات وإنشاء التقرير'}
                   </p>
                 </div>
                 <span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  {document.status === 'pending' ? 'في قائمة الانتظار' : 'قيد التحليل'}
+                  {document.profile_report_id ? 'استكمال التقرير' : document.status === 'pending' ? 'في قائمة الانتظار' : 'قيد التحليل'}
                 </span>
               </div>
             ))}
