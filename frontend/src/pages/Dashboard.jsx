@@ -1,33 +1,84 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BarChart3, FileText, FolderClock, Loader2, Plus, RefreshCw, UploadCloud } from 'lucide-react';
+import { ArrowLeft, BarChart3, FileClock, FileText, FolderClock, Loader2, Plus, RefreshCw, UploadCloud } from 'lucide-react';
 import api from '../api/axios';
 
 const formatDate = (dateValue) => new Intl.DateTimeFormat('ar-SA', {
   day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
 }).format(new Date(dateValue));
 
+const getArrayPayload = (response) => {
+  if (Array.isArray(response?.data)) return response.data;
+  if (Array.isArray(response?.data?.data)) return response.data.data;
+  return [];
+};
+
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
+  const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const isFetchingRef = useRef(false);
 
-  const fetchDashboardData = useCallback(async () => {
-    try {
+  const fetchDashboardData = useCallback(async (showLoading = false) => {
+    if (isFetchingRef.current) return;
+
+    isFetchingRef.current = true;
+
+    if (showLoading) {
       setLoading(true);
       setError(null);
-      const response = await api.get('/reports/summary');
-      setStats(response.data || {});
+    }
+
+    try {
+      const [summaryResult, documentsResult] = await Promise.allSettled([
+        api.get('/reports/summary'),
+        api.get('/documents'),
+      ]);
+
+      if (summaryResult.status === 'rejected') {
+        throw summaryResult.reason;
+      }
+
+      const summary = summaryResult.value?.data;
+      setStats(summary && typeof summary === 'object' ? summary : {});
+
+      if (documentsResult.status === 'fulfilled') {
+        setDocuments(getArrayPayload(documentsResult.value));
+      } else {
+        // Keep the dashboard usable even if the documents endpoint is temporarily unavailable.
+        console.warn('Could not refresh document processing statuses.', documentsResult.reason);
+      }
     } catch (err) {
-      setError(err.sanitizedMessage || 'تعذر تحميل ملخص مساحة العمل. تحقق من الاتصال ثم أعد المحاولة.');
+      if (showLoading) {
+        setError(err.sanitizedMessage || 'تعذر تحميل ملخص مساحة العمل. تحقق من الاتصال ثم أعد المحاولة.');
+      } else {
+        // A temporary polling failure must not replace the already rendered dashboard.
+        console.warn('Dashboard background refresh failed.', err);
+      }
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
+      isFetchingRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    fetchDashboardData();
+    fetchDashboardData(true);
   }, [fetchDashboardData]);
+
+  const hasActiveDocuments = documents.some((document) =>
+    ['pending', 'processing'].includes(document.status)
+  );
+
+  useEffect(() => {
+    if (!hasActiveDocuments) return undefined;
+
+    const intervalId = window.setInterval(() => {
+      fetchDashboardData(false);
+    }, 5000);
+
+    return () => window.clearInterval(intervalId);
+  }, [hasActiveDocuments, fetchDashboardData]);
 
   if (loading) {
     return (
@@ -45,14 +96,17 @@ export default function Dashboard() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-[#B42318]"><RefreshCw size={22} aria-hidden="true" /></div>
           <h1 className="mt-5 text-xl font-extrabold text-[#241815]">تعذر تحميل لوحة التحكم</h1>
           <p className="mt-2 text-sm leading-6 text-[#62544A]">{error}</p>
-          <button type="button" onClick={fetchDashboardData} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button>
+          <button type="button" onClick={() => fetchDashboardData(true)} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button>
         </div>
       </section>
     );
   }
 
   const totalReports = stats?.total_reports || 0;
-  const recentReports = stats?.recent_reports || [];
+  const recentReports = Array.isArray(stats?.recent_reports) ? stats.recent_reports : [];
+  const processingDocuments = documents.filter((document) =>
+    ['pending', 'processing'].includes(document.status)
+  );
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -88,6 +142,36 @@ export default function Dashboard() {
         </div>
       </section>
 
+      {processingDocuments.length > 0 && (
+        <section className="surface-card overflow-hidden" aria-labelledby="processing-documents-title">
+          <div className="flex items-center gap-3 border-b border-[#E4DDD3] bg-[#FCFBF8] px-6 py-5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><FileClock size={20} aria-hidden="true" /></span>
+            <div>
+              <h2 id="processing-documents-title" className="text-lg font-extrabold text-[#241815]">ملفات قيد المعالجة</h2>
+              <p className="mt-1 text-sm text-[#62544A]">يتم تحديث الحالة تلقائياً كل خمس ثوانٍ.</p>
+            </div>
+          </div>
+          <div className="divide-y divide-[#E4DDD3]">
+            {processingDocuments.slice(0, 5).map((document) => (
+              <div key={document.id} className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
+                  <p className="mt-1 text-xs text-[#62544A]">
+                    {document.profile_report_id
+                      ? 'تم إنشاء التقرير ويجري استكمال التحليل النهائي.'
+                      : document.status === 'pending' ? 'بانتظار بدء المعالجة' : 'يجري تحليل البيانات وإنشاء التقرير'}
+                  </p>
+                </div>
+                <span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  {document.profile_report_id ? 'استكمال التقرير' : document.status === 'pending' ? 'في قائمة الانتظار' : 'قيد التحليل'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="surface-card overflow-hidden" aria-labelledby="recent-reports-title">
         <div className="flex flex-col gap-3 border-b border-[#E4DDD3] bg-[#FCFBF8] px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -100,7 +184,7 @@ export default function Dashboard() {
         {recentReports.length > 0 ? (
           <div className="divide-y divide-[#E4DDD3]">
             {recentReports.map((report) => (
-              <Link key={report.id} to={`/reports/${report.id}`} className="focus-ring flex flex-col gap-4 px-6 py-5 transition-colors hover:bg-[#FCFBF8] sm:flex-row sm:items-center sm:justify-between">
+              <Link key={report.id} to={'/reports/' + report.id} className="focus-ring flex flex-col gap-4 px-6 py-5 transition-colors hover:bg-[#FCFBF8] sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-3">
                   <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F1E9] text-[#7A5A00]"><BarChart3 size={19} aria-hidden="true" /></span>
                   <div className="min-w-0">
@@ -111,6 +195,11 @@ export default function Dashboard() {
                 <span className="inline-flex items-center gap-2 self-start rounded-lg bg-[#F5F1E9] px-3 py-2 text-sm font-extrabold text-[#7A5A00] sm:self-auto">فتح التقرير <ArrowLeft className="rtl-flip" size={16} aria-hidden="true" /></span>
               </Link>
             ))}
+          </div>
+        ) : processingDocuments.length > 0 ? (
+          <div className="px-6 py-10 text-center">
+            <p className="text-sm font-bold text-[#241815]">يتم تجهيز تقريرك الأول الآن</p>
+            <p className="mt-2 text-sm leading-6 text-[#62544A]">سيظهر التقرير هنا تلقائياً عند اكتمال مرحلة التحليل.</p>
           </div>
         ) : (
           <div className="px-6 py-14 text-center sm:py-16">
