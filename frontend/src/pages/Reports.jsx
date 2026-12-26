@@ -83,8 +83,11 @@ export default function Reports() {
   }, [hasActiveDocuments, fetchReports]);
 
   const activeDocuments = useMemo(() => documents.filter((document) =>
-    ACTIVE_STATUSES.includes(document.status) && !document.profile_report_id
-  ), [documents]);
+    ACTIVE_STATUSES.includes(document.status) && (
+      !document.profile_report_id ||
+      !reports.some((report) => String(report.id) === String(document.profile_report_id))
+    )
+  ), [documents, reports]);
 
   const failedDocuments = useMemo(() => documents.filter((document) =>
     document.status === 'failed' && !document.profile_report_id
@@ -139,12 +142,14 @@ export default function Reports() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
                   <p className="mt-1 text-xs text-[#62544A]">
-                    {document.status === 'pending' ? 'تم استلام الملف وهو بانتظار عامل المعالجة.' : 'يجري استخراج البيانات وتحليلها وإنشاء التقرير.'}
+                    {document.profile_report_id
+                      ? 'تم إنشاء التقرير، ويجري تحديث ظهوره في الأرشيف.'
+                      : document.status === 'pending' ? 'تم استلام الملف وهو بانتظار عامل المعالجة.' : 'يجري استخراج البيانات وتحليلها وإنشاء التقرير.'}
                   </p>
                 </div>
                 <span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  {document.status === 'pending' ? 'في قائمة الانتظار' : 'قيد التحليل'}
+                  {document.profile_report_id ? 'بانتظار ظهور التقرير' : document.status === 'pending' ? 'في قائمة الانتظار' : 'قيد التحليل'}
                 </span>
               </div>
             ))}
