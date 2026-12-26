@@ -1,0 +1,11 @@
+{
+  "name": "data-engine-frontend",
+  "compatibility_date": "2026-12-26",
+  "assets": {
+    "directory": "./frontend/build",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
