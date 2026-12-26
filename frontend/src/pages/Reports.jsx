@@ -90,7 +90,7 @@ export default function Reports() {
   ), [documents, reports]);
 
   const failedDocuments = useMemo(() => documents.filter((document) =>
-    document.status === 'failed' && !document.profile_report_id
+    document.status === 'failed'
   ), [documents]);
 
   const filteredReports = useMemo(() => {
@@ -171,6 +171,11 @@ export default function Reports() {
               <div key={document.id} className="px-6 py-4">
                 <p className="text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
                 <p className="mt-1 text-sm leading-6 text-[#B42318]">{document.error_message || 'حدث خطأ أثناء معالجة الملف.'}</p>
+                {document.profile_report_id && (
+                  <Link to={'/reports/' + document.profile_report_id} className="focus-ring mt-2 inline-flex text-xs font-extrabold text-[#7A5A00] underline underline-offset-4">
+                    فتح التقرير الجزئي
+                  </Link>
+                )}
               </div>
             ))}
           </div>
@@ -195,22 +200,44 @@ export default function Reports() {
         <section className="surface-card px-6 py-16 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F1E9] text-[#7A5A00]"><Search size={27} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">لا توجد نتائج مطابقة</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#62544A]">لم نجد تقريراً باسم «{searchQuery}». جرّب كلمة أخرى أو امسح البحث لعرض كل التقارير.</p><button type="button" onClick={() => setSearchQuery('')} className="button-secondary focus-ring mt-6"><X size={17} aria-hidden="true" />مسح البحث</button></section>
       ) : (
         <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="قائمة التقارير">
-          {filteredReports.map((report) => (
-            <Link key={report.id} to={'/reports/' + report.id} className="focus-ring surface-card min-h-[236px] p-6 transition-colors hover:border-[#CDBEAB] hover:bg-[#FCFBF8] hover:shadow-md">
-              <div className="flex items-start justify-between gap-4">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F5F1E9] text-[#7A5A00]"><FileText size={21} aria-hidden="true" /></span>
-                <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">جاهز</span>
-              </div>
-              <div className="mt-6">
-                <h2 className="line-clamp-2 text-lg font-extrabold leading-7 text-[#241815]">{report.title}</h2>
-                <p className="mt-2 text-sm leading-6 text-[#62544A]">افتح التقرير لمراجعة الملخص والبيانات والرؤى.</p>
-              </div>
-              <div className="mt-6 flex items-center justify-between border-t border-[#E4DDD3] pt-4 text-xs font-bold text-[#62544A]">
-                <span>{formatDate(report.created_at)}</span>
-                <span className="flex items-center gap-1.5 text-[#7A5A00]">فتح التقرير <ArrowLeft className="rtl-flip" size={15} aria-hidden="true" /></span>
-              </div>
-            </Link>
-          ))}
+          {filteredReports.map((report) => {
+            const linkedDocument = documents.find((document) =>
+              String(document.profile_report_id) === String(report.id)
+            );
+            const isProcessing = linkedDocument && ACTIVE_STATUSES.includes(linkedDocument.status);
+            const isFailed = linkedDocument?.status === 'failed';
+            const statusLabel = isProcessing ? 'قيد استكمال التحليل' : isFailed ? 'تحليل غير مكتمل' : 'جاهز';
+            const statusClasses = isProcessing
+              ? 'bg-amber-50 text-amber-800'
+              : isFailed
+                ? 'bg-red-50 text-red-800'
+                : 'bg-emerald-50 text-emerald-800';
+
+            return (
+              <Link key={report.id} to={'/reports/' + report.id} className="focus-ring surface-card min-h-[236px] p-6 transition-colors hover:border-[#CDBEAB] hover:bg-[#FCFBF8] hover:shadow-md">
+                <div className="flex items-start justify-between gap-4">
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isProcessing ? 'bg-amber-50 text-amber-700' : isFailed ? 'bg-red-50 text-red-700' : 'bg-[#F5F1E9] text-[#7A5A00]'}`}>
+                    {isProcessing ? <Loader2 className="animate-spin" size={21} aria-hidden="true" /> : isFailed ? <AlertCircle size={21} aria-hidden="true" /> : <FileText size={21} aria-hidden="true" />}
+                  </span>
+                  <span className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${statusClasses}`}>{statusLabel}</span>
+                </div>
+                <div className="mt-6">
+                  <h2 className="line-clamp-2 text-lg font-extrabold leading-7 text-[#241815]">{report.title}</h2>
+                  <p className="mt-2 text-sm leading-6 text-[#62544A]">
+                    {isProcessing
+                      ? 'تم إنشاء التقرير الأولي، ويجري استكمال التحليل والرؤى.'
+                      : isFailed
+                        ? 'توقف استكمال المعالجة. يمكنك فتح التقرير الجزئي ومراجعة رسالة الخطأ أعلاه.'
+                        : 'افتح التقرير لمراجعة الملخص والبيانات والرؤى.'}
+                  </p>
+                </div>
+                <div className="mt-6 flex items-center justify-between border-t border-[#E4DDD3] pt-4 text-xs font-bold text-[#62544A]">
+                  <span>{formatDate(report.created_at)}</span>
+                  <span className="flex items-center gap-1.5 text-[#7A5A00]">{isFailed ? 'فتح التقرير الجزئي' : 'فتح التقرير'} <ArrowLeft className="rtl-flip" size={15} aria-hidden="true" /></span>
+                </div>
+              </Link>
+            );
+          })}
         </section>
       )}
     </div>
