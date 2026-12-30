@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import DataExplorer from '../components/DataExplorer';
+import ReportFeedback from '../components/ReportFeedback';
 import Advisor from './Advisor';
 
 export default function ReportDetails() {
@@ -359,6 +360,12 @@ export default function ReportDetails() {
           </div>
         )}
       </div>
+
+      {['completed', 'failed'].includes(documentStatus) && (
+        <div className="mt-8">
+          <ReportFeedback reportId={report.id} />
+        </div>
+      )}
     </div>
   );
 }
