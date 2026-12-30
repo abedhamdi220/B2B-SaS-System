@@ -56,7 +56,7 @@ export default function ReportDetails() {
       const sheetNames = getReportSheetNames(reportData.summary_data);
 
       if (sheetNames.length > 0) {
-        setActiveSheet(sheetNames[0]);
+        setActiveSheet((current) => (sheetNames.includes(current) ? current : sheetNames[0]));
       }
 
       return nextStatus;

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BarChart3, FileClock, FileText, FolderClock, Loader2, Plus, RefreshCw, UploadCloud } from 'lucide-react';
+import { AlertCircle, ArrowLeft, BarChart3, FileClock, FileText, FolderClock, Loader2, Plus, RefreshCw, UploadCloud } from 'lucide-react';
 import api from '../api/axios';
+import { SAFE_PROCESSING_FAILURE_MESSAGE } from '../utils/reportPresentation';
 
 const formatDate = (dateValue) => new Intl.DateTimeFormat('ar-SA', {
   day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
@@ -194,7 +195,7 @@ export default function Dashboard() {
         <section className="surface-card overflow-hidden" aria-labelledby="failed-documents-title">
           <div className="flex items-center gap-3 border-b border-red-100 bg-red-50/60 px-6 py-5">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-[#B42318]">
-              <FileText size={20} aria-hidden="true" />
+              <AlertCircle size={20} aria-hidden="true" />
             </span>
             <div>
               <h2 id="failed-documents-title" className="text-lg font-extrabold text-[#241815]">ملفات تحتاج إلى مراجعة</h2>
@@ -206,7 +207,7 @@ export default function Dashboard() {
               <div key={document.id} className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
-                  <p className="mt-1 text-xs leading-5 text-[#62544A]">تحقق من صيغة الملف وحجمه وسلامة عناوين الأعمدة، ثم حاول رفع نسخة مصححة.</p>
+                  <p className="mt-1 text-xs leading-5 text-[#62544A]">{SAFE_PROCESSING_FAILURE_MESSAGE}</p>
                 </div>
                 {document.profile_report_id && (
                   <Link to={'/reports/' + document.profile_report_id} className="focus-ring w-fit text-xs font-extrabold text-[#7A5A00] underline underline-offset-4">

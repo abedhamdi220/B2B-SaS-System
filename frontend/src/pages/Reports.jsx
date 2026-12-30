@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../api/axios';
+import { SAFE_PROCESSING_FAILURE_MESSAGE } from '../utils/reportPresentation';
 
 const formatDate = (dateValue) => new Intl.DateTimeFormat('ar-SA', {
   day: 'numeric',
@@ -289,7 +290,7 @@ export default function Reports() {
             {failedDocuments.map((document) => (
               <div key={document.id} className="px-6 py-4">
                 <p className="text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
-                <p className="mt-1 text-sm leading-6 text-[#B42318]">تعذرت معالجة الملف. تحقق من صيغته وحجمه وسلامة عناوين الأعمدة، ثم جرّب رفع نسخة مصححة.</p>
+                <p className="mt-1 text-sm leading-6 text-[#B42318]">{SAFE_PROCESSING_FAILURE_MESSAGE}</p>
                 {document.profile_report_id && (
                   <Link
                     to={'/reports/' + document.profile_report_id}
