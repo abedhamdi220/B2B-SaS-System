@@ -35,6 +35,7 @@ export default function Dashboard() {
       const response = await api.get('/reports/summary');
       const summary = response?.data;
       setStats(summary && typeof summary === 'object' ? summary : {});
+      setError(null);
     } catch (err) {
       if (showLoading) {
         setError(err.sanitizedMessage || 'تعذر تحميل ملخص مساحة العمل. تحقق من الاتصال ثم أعد المحاولة.');
