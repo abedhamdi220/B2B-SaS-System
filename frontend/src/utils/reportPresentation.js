@@ -1,3 +1,5 @@
+export const REPORT_FEEDBACK_ENABLED = process.env.REACT_APP_ENABLE_REPORT_FEEDBACK === 'true';
+
 export const SAFE_PROCESSING_FAILURE_MESSAGE =
   'تعذرت معالجة الملف. يمكنك مراجعة بنية البيانات أو تجربة نسخة أخرى. إذا تكرر الخطأ، تواصل مع الدعم مع ذكر اسم الملف.';
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../api/axios.js';
-import { getReportSheetNames, parseReportSummary } from '../utils/reportPresentation';
+import { getReportSheetNames, parseReportSummary, REPORT_FEEDBACK_ENABLED } from '../utils/reportPresentation';
 import {
   ArrowRight,
   Loader2,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import DataExplorer from '../components/DataExplorer';
+import ReportFeedback from '../components/ReportFeedback';
 import Advisor from './Advisor';
 
 export default function ReportDetails() {
@@ -359,6 +360,12 @@ export default function ReportDetails() {
           </div>
         )}
       </div>
+
+      {REPORT_FEEDBACK_ENABLED && ['completed', 'failed'].includes(documentStatus) && (
+        <div className="mt-8">
+          <ReportFeedback reportId={report.id} />
+        </div>
+      )}
     </div>
   );
 }
