@@ -2,16 +2,22 @@ import axios from 'axios';
 
 const api = axios.create({
     baseURL: process.env.REACT_APP_API_BASE_URL || '/api',
+    // Let Axios set the appropriate Content-Type for JSON and FormData requests.
     headers: {
-        'Content-Type': 'application/json',
         'Accept': 'application/json',
     },
 });
 
-// إضافة الـ Token لكل طلب
+// Authentication endpoints must not reuse a stale token from a previous session.
+const isAuthEndpoint = (url = '') => {
+    const endpoint = String(url).split('?')[0];
+    return endpoint === '/login' || endpoint.endsWith('/login')
+        || endpoint === '/register' || endpoint.endsWith('/register');
+};
+
 api.interceptors.request.use((config) => {
-    const token = localStorage.getItem('token'); // يفضل استخدام Context لاحقاً أو HttpOnly Cookies للأمان
-    if (token) {
+    const token = localStorage.getItem('token');
+    if (token && !isAuthEndpoint(config.url)) {
         config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -24,13 +30,21 @@ api.interceptors.response.use(
         let errorMessage = 'حدث خطأ غير متوقع. يرجى المحاولة لاحقاً.';
 
         if (error.response) {
-            const { status, data } = error.response;
+            const { status } = error.response;
+            const data = error.response.data || {};
 
             switch (status) {
                 case 401:
-                    // معالجة انتهاء الجلسة
+                    // Invalid credentials are a normal login error, not an expired session.
+                    if (isAuthEndpoint(error.config?.url)) {
+                        errorMessage = data?.message || 'بيانات الدخول غير صحيحة.';
+                        break;
+                    }
+
                     localStorage.removeItem('token');
-                    window.location.href = '/login';
+                    if (window.location.pathname !== '/login') {
+                        window.location.assign('/login');
+                    }
                     errorMessage = 'انتهت الجلسة، يرجى تسجيل الدخول مجدداً.';
                     break;
                 case 422:

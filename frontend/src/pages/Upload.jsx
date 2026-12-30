@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import api from '../api/axios';
 import { Upload, FileText, CheckCircle, AlertCircle, Loader2, X, ArrowLeft } from 'lucide-react';
 
+const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024;
+const MAX_FILE_SIZE_MB = 20;
+
 export default function UploadPage() {
   const [file, setFile] = useState(null);
   const [status, setStatus] = useState('idle'); // idle, uploading, success, error
@@ -14,7 +17,7 @@ export default function UploadPage() {
   const selectFile = useCallback((candidate) => {
     if (!candidate) return;
     const validType = /\.(csv|xlsx|xls)$/i.test(candidate.name);
-    const validSize = candidate.size <= 50 * 1024 * 1024;
+    const validSize = candidate.size <= MAX_FILE_SIZE_BYTES;
 
     if (!validType) {
       setFile(null);
@@ -26,7 +29,7 @@ export default function UploadPage() {
     if (!validSize) {
       setFile(null);
       setStatus('error');
-      setMessage('حجم الملف أكبر من الحد المسموح، وهو 50 ميغابايت.');
+      setMessage('حجم الملف أكبر من الحد المسموح، وهو 20 ميغابايت.');
       return;
     }
 
@@ -50,7 +53,6 @@ export default function UploadPage() {
       setStatus('uploading');
       setUploadProgress(0);
       const response = await api.post('/documents', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
         onUploadProgress: (progressEvent) => {
           if (progressEvent.total) {
             setUploadProgress(Math.round((progressEvent.loaded / progressEvent.total) * 100));
@@ -134,7 +136,7 @@ export default function UploadPage() {
                 {isDragging ? 'أفلت الملف الآن' : 'انقر لتصفح الملفات أو اسحبها إلى هنا'}
               </h3>
               <p className="text-sm font-medium text-[#8D7B68] mb-8">
-                الحد الأقصى لحجم الملف هو 50MB
+                الحد الأقصى لحجم الملف هو {MAX_FILE_SIZE_MB}MB
               </p>
 
               <div className="flex gap-2">

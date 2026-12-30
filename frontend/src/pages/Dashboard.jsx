@@ -18,53 +18,64 @@ export default function Dashboard() {
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const isFetchingRef = useRef(false);
+  const summaryRequestRef = useRef(false);
+  const documentRequestRef = useRef(false);
+  const previousActiveDocumentsRef = useRef(false);
 
-  const fetchDashboardData = useCallback(async (showLoading = false) => {
-    if (isFetchingRef.current) return;
+  const fetchSummary = useCallback(async (showLoading = false) => {
+    if (summaryRequestRef.current) return;
 
-    isFetchingRef.current = true;
-
+    summaryRequestRef.current = true;
     if (showLoading) {
       setLoading(true);
       setError(null);
     }
 
     try {
-      const [summaryResult, documentsResult] = await Promise.allSettled([
-        api.get('/reports/summary'),
-        api.get('/documents'),
-      ]);
-
-      if (summaryResult.status === 'rejected') {
-        throw summaryResult.reason;
-      }
-
-      const summary = summaryResult.value?.data;
+      const response = await api.get('/reports/summary');
+      const summary = response?.data;
       setStats(summary && typeof summary === 'object' ? summary : {});
-
-      if (documentsResult.status === 'fulfilled') {
-        setDocuments(getArrayPayload(documentsResult.value));
-      } else {
-        // Keep the dashboard usable even if the documents endpoint is temporarily unavailable.
-        console.warn('Could not refresh document processing statuses.', documentsResult.reason);
-      }
+      setError(null);
     } catch (err) {
       if (showLoading) {
         setError(err.sanitizedMessage || 'تعذر تحميل ملخص مساحة العمل. تحقق من الاتصال ثم أعد المحاولة.');
       } else {
-        // A temporary polling failure must not replace the already rendered dashboard.
-        console.warn('Dashboard background refresh failed.', err);
+        console.warn('Dashboard summary refresh failed.', err);
       }
     } finally {
       if (showLoading) setLoading(false);
-      isFetchingRef.current = false;
+      summaryRequestRef.current = false;
+    }
+  }, []);
+
+  const fetchDocuments = useCallback(async () => {
+    if (documentRequestRef.current) return;
+
+    documentRequestRef.current = true;
+    try {
+      let response;
+
+      try {
+        // This lightweight endpoint excludes large profiling payloads.
+        response = await api.get('/documents/status');
+      } catch (err) {
+        // Backward compatibility until the backend status endpoint is deployed.
+        if (err.response?.status !== 404) throw err;
+        response = await api.get('/documents');
+      }
+
+      setDocuments(getArrayPayload(response));
+    } catch (err) {
+      console.warn('Could not refresh document processing statuses.', err);
+    } finally {
+      documentRequestRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    fetchDashboardData(true);
-  }, [fetchDashboardData]);
+    fetchSummary(true);
+    fetchDocuments();
+  }, [fetchSummary, fetchDocuments]);
 
   const hasActiveDocuments = documents.some((document) =>
     ['pending', 'processing'].includes(document.status)
@@ -73,12 +84,18 @@ export default function Dashboard() {
   useEffect(() => {
     if (!hasActiveDocuments) return undefined;
 
-    const intervalId = window.setInterval(() => {
-      fetchDashboardData(false);
-    }, 5000);
-
+    const intervalId = window.setInterval(fetchDocuments, 5000);
     return () => window.clearInterval(intervalId);
-  }, [hasActiveDocuments, fetchDashboardData]);
+  }, [hasActiveDocuments, fetchDocuments]);
+
+  useEffect(() => {
+    if (previousActiveDocumentsRef.current && !hasActiveDocuments) {
+      // Refresh the recent-report cards once processing reaches a terminal state.
+      fetchSummary(false);
+    }
+
+    previousActiveDocumentsRef.current = hasActiveDocuments;
+  }, [hasActiveDocuments, fetchSummary]);
 
   if (loading) {
     return (
@@ -96,7 +113,7 @@ export default function Dashboard() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-[#B42318]"><RefreshCw size={22} aria-hidden="true" /></div>
           <h1 className="mt-5 text-xl font-extrabold text-[#241815]">تعذر تحميل لوحة التحكم</h1>
           <p className="mt-2 text-sm leading-6 text-[#62544A]">{error}</p>
-          <button type="button" onClick={() => fetchDashboardData(true)} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button>
+          <button type="button" onClick={() => { fetchSummary(true); fetchDocuments(); }} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button>
         </div>
       </section>
     );
@@ -189,6 +206,7 @@ export default function Dashboard() {
                   <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F1E9] text-[#7A5A00]"><BarChart3 size={19} aria-hidden="true" /></span>
                   <div className="min-w-0">
                     <h3 className="truncate text-base font-extrabold text-[#241815]">{report.title}</h3>
+                    {report.document?.file_name && <p className="mt-1 truncate text-xs font-semibold text-[#7A5A00]" title={report.document.file_name}>{report.document.file_name}</p>}
                     <p className="mt-1 text-sm text-[#62544A]">آخر تحديث {formatDate(report.created_at)}</p>
                   </div>
                 </div>
