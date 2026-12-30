@@ -61,7 +61,8 @@ export default function UploadPage() {
       });
 
       setStatus('success');
-      setMessage(response.data?.message || response.message || 'تم استلام الملف وجاري معالجته بنجاح.');
+      setMessage('تم استلام الملف وقبوله. بدأت المعالجة في الخلفية؛ انتقل إلى التقارير لمتابعة الحالة وفتح التقرير بعد اكتمال التحليل.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setFile(null);
     } catch (error) {
       setStatus('error');
@@ -102,7 +103,7 @@ export default function UploadPage() {
           مستودع البيانات
         </h1>
         <p className="text-[#8D7B68] font-medium text-sm">
-          اسحب وأفلت ملفاتك هنا لنقوم بتحليلها. يدعم صيغ (CSV, XLSX)
+          ارفع ملفات CSV أو XLSX أو XLS، بحجم يصل إلى 20 MiB، ثم تابع تقدم التحليل من صفحة التقارير.
         </p>
       </div>
 
@@ -199,13 +200,13 @@ export default function UploadPage() {
 
         {/* Status Blocks (Elegant Alerts) */}
         {status === 'success' && (
-          <div className="border border-green-200 bg-green-50 rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-sm animate-in slide-in-from-bottom-4 fade-in">
+          <div role="status" aria-live="polite" className="border border-green-200 bg-green-50 rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-sm animate-in slide-in-from-bottom-4 fade-in">
             <div className="flex items-start gap-4">
               <div className="text-green-600 shrink-0 mt-0.5">
                 <CheckCircle size={24} strokeWidth={2} />
               </div>
               <div>
-                <h4 className="font-bold text-green-800 text-lg mb-1">تمت العملية بنجاح</h4>
+                <h4 className="font-bold text-green-800 text-lg mb-1">تم استلام الملف بنجاح</h4>
                 <p className="text-sm font-medium text-green-700/80">{message}</p>
               </div>
             </div>
@@ -214,7 +215,7 @@ export default function UploadPage() {
               to="/reports"
               className="w-full sm:w-auto bg-white border border-green-200 text-green-700 hover:bg-green-600 hover:text-white hover:border-green-600 rounded-xl px-6 py-3 font-bold text-sm transition-colors flex items-center justify-center gap-2 shrink-0 shadow-sm"
             >
-              <span>استعراض التقارير</span>
+              <span>متابعة المعالجة والتقارير</span>
               <ArrowLeft size={16} className="rtl-flip" />
             </Link>
           </div>

@@ -34,6 +34,10 @@ jobs:
         working-directory: frontend
         run: npm ci --legacy-peer-deps
 
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: npm test -- --watchAll=false --runInBand
+
       - name: Build production bundle
         working-directory: frontend
         run: npm run build

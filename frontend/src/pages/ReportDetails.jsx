@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../api/axios.js';
+import { getReportSheetNames, parseReportSummary } from '../utils/reportPresentation';
 import {
   ArrowRight,
   Loader2,
@@ -33,6 +34,15 @@ export default function ReportDetails() {
     let pollIntervalId = null;
     let pollInFlight = false;
 
+    // A route parameter can change while this component remains mounted.
+    // Reset report-scoped navigation so the previous report cannot bleed into the next one.
+    setLoading(true);
+    setReport(null);
+    setError(null);
+    setActiveTab('overview');
+    setActiveSheet('');
+    setDocumentStatus('unknown');
+
     const loadReport = async () => {
       const response = await api.get(`/reports/${id}`);
       const reportData = response.data || response;
@@ -43,17 +53,10 @@ export default function ReportDetails() {
       const nextStatus = reportData.document?.status || 'completed';
       setDocumentStatus(nextStatus);
 
-      const summary =
-        typeof reportData.summary_data === 'string'
-          ? JSON.parse(reportData.summary_data)
-          : reportData.summary_data || {};
-
-      const sheetNames = Object.keys(summary).filter(
-        (key) => key !== 'deterministic_insights'
-      );
+      const sheetNames = getReportSheetNames(reportData.summary_data);
 
       if (sheetNames.length > 0) {
-        setActiveSheet((current) => current || sheetNames[0]);
+        setActiveSheet((current) => (sheetNames.includes(current) ? current : sheetNames[0]));
       }
 
       return nextStatus;
@@ -90,9 +93,6 @@ export default function ReportDetails() {
 
     const initialize = async () => {
       try {
-        setLoading(true);
-        setError(null);
-
         const status = await loadReport();
         if (!cancelled && ['pending', 'processing'].includes(status)) {
           pollIntervalId = window.setInterval(pollReportStatus, 4000);
@@ -114,7 +114,7 @@ export default function ReportDetails() {
     };
   }, [id]);
 
-  if (loading) {
+  if (loading || (report && String(report.id) !== String(id))) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center gap-4">
         <Loader2 className="animate-spin text-[#D4AF37]" size={40} />
@@ -144,16 +144,7 @@ export default function ReportDetails() {
     );
   }
 
-  let summary_data = {};
-
-  try {
-    summary_data =
-      typeof report.summary_data === 'string'
-        ? JSON.parse(report.summary_data)
-        : report.summary_data || {};
-  } catch (e) {
-    console.error('Parse Error:', e);
-  }
+  const summary_data = parseReportSummary(report.summary_data);
 
   const sheetData = summary_data[activeSheet] || {};
   const fallbackSheet = report.document?.sheets?.find(
@@ -242,7 +233,7 @@ export default function ReportDetails() {
             }`}
           >
             <LayoutGrid size={18} />
-            <span>التحليل الرياضي</span>
+            <span>الملخص التحليلي</span>
           </button>
 
           <button

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BarChart3, FileClock, FileText, FolderClock, Loader2, Plus, RefreshCw, UploadCloud } from 'lucide-react';
+import { AlertCircle, ArrowLeft, BarChart3, FileClock, FileText, FolderClock, Loader2, Plus, RefreshCw, UploadCloud } from 'lucide-react';
 import api from '../api/axios';
+import { SAFE_PROCESSING_FAILURE_MESSAGE } from '../utils/reportPresentation';
 
 const formatDate = (dateValue) => new Intl.DateTimeFormat('ar-SA', {
   day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
@@ -124,6 +125,7 @@ export default function Dashboard() {
   const processingDocuments = documents.filter((document) =>
     ['pending', 'processing'].includes(document.status)
   );
+  const failedDocuments = documents.filter((document) => document.status === 'failed');
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -150,9 +152,9 @@ export default function Dashboard() {
         <div className="surface-card p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-bold text-[#62544A]">نشاط حديث</p>
+              <p className="text-sm font-bold text-[#62544A]">تقارير في القائمة الأخيرة</p>
               <p className="mt-4 text-4xl font-extrabold tracking-tight text-[#241815]">{recentReports.length.toLocaleString('ar-SA')}</p>
-              <p className="mt-2 text-xs font-semibold text-[#62544A]">تقارير تم تحديثها مؤخراً</p>
+              <p className="mt-2 text-xs font-semibold text-[#62544A]">عدد التقارير المعروضة في هذا الملخص</p>
             </div>
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F1E9] text-[#7A5A00]"><FolderClock size={22} aria-hidden="true" /></span>
           </div>
@@ -183,6 +185,35 @@ export default function Dashboard() {
                   <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                   {document.profile_report_id ? 'استكمال التقرير' : document.status === 'pending' ? 'في قائمة الانتظار' : 'قيد التحليل'}
                 </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {failedDocuments.length > 0 && (
+        <section className="surface-card overflow-hidden" aria-labelledby="failed-documents-title">
+          <div className="flex items-center gap-3 border-b border-red-100 bg-red-50/60 px-6 py-5">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-50 text-[#B42318]">
+              <AlertCircle size={20} aria-hidden="true" />
+            </span>
+            <div>
+              <h2 id="failed-documents-title" className="text-lg font-extrabold text-[#241815]">ملفات تحتاج إلى مراجعة</h2>
+              <p className="mt-1 text-sm text-[#62544A]">تعذرت معالجة بعض الملفات. يمكنك مراجعة التقرير الجزئي إن كان متاحاً.</p>
+            </div>
+          </div>
+          <div className="divide-y divide-[#E4DDD3]">
+            {failedDocuments.slice(0, 5).map((document) => (
+              <div key={document.id} className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
+                  <p className="mt-1 text-xs leading-5 text-[#62544A]">{SAFE_PROCESSING_FAILURE_MESSAGE}</p>
+                </div>
+                {document.profile_report_id && (
+                  <Link to={'/reports/' + document.profile_report_id} className="focus-ring w-fit text-xs font-extrabold text-[#7A5A00] underline underline-offset-4">
+                    فتح التقرير الجزئي
+                  </Link>
+                )}
               </div>
             ))}
           </div>

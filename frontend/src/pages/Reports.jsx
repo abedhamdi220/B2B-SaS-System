@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../api/axios';
+import { SAFE_PROCESSING_FAILURE_MESSAGE } from '../utils/reportPresentation';
 
 const formatDate = (dateValue) => new Intl.DateTimeFormat('ar-SA', {
   day: 'numeric',
@@ -282,14 +283,14 @@ export default function Reports() {
             </span>
             <div>
               <h2 id="failed-documents-title" className="text-lg font-extrabold text-[#241815]">ملفات تحتاج إلى مراجعة</h2>
-              <p className="mt-1 text-sm text-[#62544A]">تعذرت معالجة هذه الملفات، وتظهر رسالة الخطأ إن توفرت.</p>
+              <p className="mt-1 text-sm text-[#62544A]">تعذرت معالجة بعض الملفات. راجع الإرشادات أدناه أو افتح التقرير الجزئي إن كان متاحاً.</p>
             </div>
           </div>
           <div className="divide-y divide-[#E4DDD3]">
             {failedDocuments.map((document) => (
               <div key={document.id} className="px-6 py-4">
                 <p className="text-sm font-bold text-[#241815]">{document.file_name || 'ملف مرفوع'}</p>
-                <p className="mt-1 text-sm leading-6 text-[#B42318]">{document.error_message || 'حدث خطأ أثناء معالجة الملف.'}</p>
+                <p className="mt-1 text-sm leading-6 text-[#B42318]">{SAFE_PROCESSING_FAILURE_MESSAGE}</p>
                 {document.profile_report_id && (
                   <Link
                     to={'/reports/' + document.profile_report_id}
