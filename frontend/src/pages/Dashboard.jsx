@@ -205,6 +205,7 @@ export default function Dashboard() {
                   <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F1E9] text-[#7A5A00]"><BarChart3 size={19} aria-hidden="true" /></span>
                   <div className="min-w-0">
                     <h3 className="truncate text-base font-extrabold text-[#241815]">{report.title}</h3>
+                    {report.document?.file_name && <p className="mt-1 truncate text-xs font-semibold text-[#7A5A00]" title={report.document.file_name}>{report.document.file_name}</p>}
                     <p className="mt-1 text-sm text-[#62544A]">آخر تحديث {formatDate(report.created_at)}</p>
                   </div>
                 </div>
