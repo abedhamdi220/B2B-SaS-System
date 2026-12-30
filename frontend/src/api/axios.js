@@ -26,7 +26,8 @@ api.interceptors.response.use(
         let errorMessage = 'حدث خطأ غير متوقع. يرجى المحاولة لاحقاً.';
 
         if (error.response) {
-            const { status, data } = error.response;
+            const { status } = error.response;
+            const data = error.response.data || {};
 
             switch (status) {
                 case 401:
