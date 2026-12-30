@@ -79,11 +79,18 @@ export default function Reports() {
         : Array.isArray(response?.data)
           ? response.data
           : [];
+      const lastPage = Math.max(1, Number(paginator.last_page || 1));
+
+      // A narrowed search may leave the previous page outside the new result range.
+      if (pageNumber > lastPage) {
+        setPage(lastPage);
+        return;
+      }
 
       setReports(rows);
       setPagination({
         currentPage: Number(paginator.current_page || pageNumber || 1),
-        lastPage: Math.max(1, Number(paginator.last_page || 1)),
+        lastPage,
         total: Number(paginator.total ?? rows.length),
         perPage: Number(paginator.per_page || REPORTS_PER_PAGE),
       });
