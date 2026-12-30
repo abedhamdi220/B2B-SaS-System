@@ -9,7 +9,11 @@ const api = axios.create({
 });
 
 // Authentication endpoints must not reuse a stale token from a previous session.
-const isAuthEndpoint = (url = '') => /(?:^|\\/)(?:login|register)(?:[/?#]|$)/i.test(url);
+const isAuthEndpoint = (url = '') => {
+    const endpoint = String(url).split('?')[0];
+    return endpoint === '/login' || endpoint.endsWith('/login')
+        || endpoint === '/register' || endpoint.endsWith('/register');
+};
 
 api.interceptors.request.use((config) => {
     const token = localStorage.getItem('token');
