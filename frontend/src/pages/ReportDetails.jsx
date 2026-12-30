@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../api/axios.js';
-import { getReportSheetNames, parseReportSummary } from '../utils/reportPresentation';
+import { getReportSheetNames, parseReportSummary, REPORT_FEEDBACK_ENABLED } from '../utils/reportPresentation';
 import {
   ArrowRight,
   Loader2,
@@ -361,7 +361,7 @@ export default function ReportDetails() {
         )}
       </div>
 
-      {['completed', 'failed'].includes(documentStatus) && (
+      {REPORT_FEEDBACK_ENABLED && ['completed', 'failed'].includes(documentStatus) && (
         <div className="mt-8">
           <ReportFeedback reportId={report.id} />
         </div>
