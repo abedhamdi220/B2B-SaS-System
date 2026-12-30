@@ -112,7 +112,7 @@ export default function Dashboard() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-[#B42318]"><RefreshCw size={22} aria-hidden="true" /></div>
           <h1 className="mt-5 text-xl font-extrabold text-[#241815]">تعذر تحميل لوحة التحكم</h1>
           <p className="mt-2 text-sm leading-6 text-[#62544A]">{error}</p>
-          <button type="button" onClick={() => fetchDashboardData(true)} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button>
+          <button type="button" onClick={() => { fetchSummary(true); fetchDocuments(); }} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button>
         </div>
       </section>
     );
