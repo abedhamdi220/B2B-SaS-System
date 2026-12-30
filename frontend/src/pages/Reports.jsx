@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Archive, AlertCircle, ArrowLeft, FileClock, FileText, Loader2, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { Archive, AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, FileClock, FileText, Loader2, Plus, RefreshCw, Search, X } from 'lucide-react';
 import api from '../api/axios';
 
 const formatDate = (dateValue) => new Intl.DateTimeFormat('ar-SA', {
@@ -19,54 +19,102 @@ export default function Reports() {
   const [reports, setReports] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [error, setError] = useState(null);
-  const isFetchingRef = useRef(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ currentPage: 1, lastPage: 1, total: 0, perPage: 12 });
+  const reportRequestRef = useRef(0);
+  const documentRequestRef = useRef(false);
+  const hasLoadedReportsRef = useRef(false);
+  const ACTIVE_STATUSES = ['pending', 'processing'];
 
-  const fetchReports = useCallback(async (showLoading = false) => {
-    if (isFetchingRef.current) return;
+  const fetchReports = useCallback(async (pageNumber, query, manual = false) => {
+    const requestId = ++reportRequestRef.current;
+    const initialLoad = !hasLoadedReportsRef.current;
 
-    isFetchingRef.current = true;
-
-    if (showLoading) {
+    if (initialLoad) {
       setLoading(true);
       setError(null);
+    } else if (manual) {
+      setRefreshing(true);
     }
 
     try {
-      const [reportsResult, documentsResult] = await Promise.allSettled([
-        api.get('/reports'),
-        api.get('/documents'),
-      ]);
+      const response = await api.get('/reports', {
+        params: { page: pageNumber, per_page: 12, search: query || undefined },
+      });
 
-      if (reportsResult.status === 'rejected') {
-        throw reportsResult.reason;
-      }
+      if (requestId !== reportRequestRef.current) return;
 
-      setReports(getArrayPayload(reportsResult.value));
+      const paginator = response?.data || {};
+      const rows = Array.isArray(paginator.data)
+        ? paginator.data
+        : Array.isArray(response?.data)
+          ? response.data
+          : [];
 
-      if (documentsResult.status === 'fulfilled') {
-        setDocuments(getArrayPayload(documentsResult.value));
-      } else {
-        // Reports remain available even if the document-status endpoint temporarily fails.
-        console.warn('Could not refresh document processing statuses.', documentsResult.reason);
-      }
+      setReports(rows);
+      setPagination({
+        currentPage: Number(paginator.current_page || pageNumber || 1),
+        lastPage: Math.max(1, Number(paginator.last_page || 1)),
+        total: Number(paginator.total ?? rows.length),
+        perPage: Number(paginator.per_page || 12),
+      });
+      hasLoadedReportsRef.current = true;
+      setError(null);
     } catch (err) {
-      if (showLoading) {
+      if (requestId !== reportRequestRef.current) return;
+      if (initialLoad || reports.length === 0) {
         setError(err.sanitizedMessage || 'تعذر تحميل التقارير. تحقق من الاتصال ثم أعد المحاولة.');
       } else {
-        // Do not replace the current list with an error during a background refresh.
-        console.warn('Reports background refresh failed.', err);
+        console.warn('Reports refresh failed; keeping the currently displayed reports.', err);
       }
     } finally {
-      if (showLoading) setLoading(false);
-      isFetchingRef.current = false;
+      if (requestId === reportRequestRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [reports.length]);
+
+  const fetchDocuments = useCallback(async () => {
+    if (documentRequestRef.current) return;
+    documentRequestRef.current = true;
+
+    try {
+      let response;
+      try {
+        response = await api.get('/documents/status');
+      } catch (err) {
+        // Compatibility fallback until the lightweight backend endpoint is deployed.
+        if (err.response?.status !== 404) throw err;
+        response = await api.get('/documents');
+      }
+      setDocuments(getArrayPayload(response));
+    } catch (err) {
+      console.warn('Could not refresh document processing statuses.', err);
+    } finally {
+      documentRequestRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    fetchReports(true);
-  }, [fetchReports]);
+    const timeoutId = window.setTimeout(() => {
+      setPage(1);
+      setDebouncedSearch(searchQuery.trim());
+    }, 350);
+    return () => window.clearTimeout(timeoutId);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    fetchReports(page, debouncedSearch);
+  }, [page, debouncedSearch, fetchReports]);
+
+  useEffect(() => {
+    fetchDocuments();
+  }, [fetchDocuments]);
 
   const hasActiveDocuments = documents.some((document) =>
     ACTIVE_STATUSES.includes(document.status)
@@ -74,12 +122,26 @@ export default function Reports() {
 
   useEffect(() => {
     if (!hasActiveDocuments) return undefined;
-
-    const intervalId = window.setInterval(() => {
-      fetchReports(false);
-    }, 5000);
-
+    const intervalId = window.setInterval(fetchDocuments, 5000);
     return () => window.clearInterval(intervalId);
+  }, [hasActiveDocuments, fetchDocuments]);
+
+  const activeDocuments = useMemo(() => documents.filter((document) =>
+    ACTIVE_STATUSES.includes(document.status) && (
+      !document.profile_report_id ||
+      !reports.some((report) => String(report.id) === String(document.profile_report_id))
+    )
+  ), [documents, reports]);
+
+  const failedDocuments = useMemo(() => documents.filter((document) =>
+    document.status === 'failed'
+  ), [documents]);
+
+  // Search is server-side so results include every report, not just the current page.
+  const filteredReports = reports;
+  const isSearching = searchQuery.trim().length > 0;
+
+  return () => window.clearInterval(intervalId);
   }, [hasActiveDocuments, fetchReports]);
 
   const activeDocuments = useMemo(() => documents.filter((document) =>
@@ -114,8 +176,8 @@ export default function Reports() {
 
       <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" aria-label="البحث في التقارير">
         <div className="flex items-center gap-3">
-          <p className="text-sm font-semibold text-[#62544A]">{reports.length.toLocaleString('ar-SA')} {reports.length === 1 ? 'تقرير' : 'تقارير'} في الأرشيف</p>
-          <button type="button" onClick={() => fetchReports(true)} className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#D7CFC3] bg-white px-3 text-xs font-bold text-[#62544A] transition-colors hover:bg-[#F5F1E9] hover:text-[#241815]">
+          <p className="text-sm font-semibold text-[#62544A]">{pagination.total.toLocaleString('ar-SA')} {pagination.total === 1 ? 'تقرير' : 'تقارير'} في الأرشيف</p>
+          <button type="button" onClick={() => { fetchReports(page, debouncedSearch, true); fetchDocuments(); }} className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#D7CFC3] bg-white px-3 text-xs font-bold text-[#62544A] transition-colors hover:bg-[#F5F1E9] hover:text-[#241815]">
             <RefreshCw size={15} aria-hidden="true" />
             تحديث
           </button>
@@ -186,6 +248,8 @@ export default function Reports() {
         <div className="flex min-h-[45vh] flex-col items-center justify-center gap-4" role="status" aria-live="polite"><Loader2 className="animate-spin text-[#7A5A00]" size={36} aria-hidden="true" /><p className="text-sm font-semibold text-[#62544A]">جارٍ تحميل التقارير…</p></div>
       ) : error ? (
         <section className="surface-card mx-auto max-w-xl p-8 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-[#B42318]"><RefreshCw size={22} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">تعذر تحميل التقارير</h2><p className="mt-2 text-sm leading-6 text-[#62544A]">{error}</p><button type="button" onClick={() => fetchReports(true)} className="button-primary focus-ring mt-6"><RefreshCw size={17} aria-hidden="true" />إعادة المحاولة</button></section>
+      ) : reports.length === 0 && isSearching ? (
+        <section className="surface-card px-6 py-16 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F1E9] text-[#7A5A00]"><Search size={27} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">لا توجد نتائج مطابقة</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#62544A]">لم نجد تقريراً باسم «{searchQuery}». جرّب كلمة أخرى أو امسح البحث لعرض كل التقارير.</p><button type="button" onClick={() => setSearchQuery('')} className="button-secondary focus-ring mt-6"><X size={17} aria-hidden="true" />مسح البحث</button></section>
       ) : reports.length === 0 ? (
         activeDocuments.length > 0 ? (
           <section className="surface-card px-6 py-12 text-center">
@@ -196,8 +260,6 @@ export default function Reports() {
         ) : (
           <section className="surface-card px-6 py-16 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F1E9] text-[#7A5A00]"><Archive size={27} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">لا توجد تقارير بعد</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#62544A]">ارفع ملف CSV أو Excel، وسننشئ تقريراً يمكنك استكشافه عند اكتمال المعالجة.</p><Link to="/upload" className="button-primary focus-ring mt-6"><Plus size={17} aria-hidden="true" />رفع أول ملف</Link></section>
         )
-      ) : filteredReports.length === 0 ? (
-        <section className="surface-card px-6 py-16 text-center"><span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F1E9] text-[#7A5A00]"><Search size={27} aria-hidden="true" /></span><h2 className="mt-5 text-xl font-extrabold text-[#241815]">لا توجد نتائج مطابقة</h2><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[#62544A]">لم نجد تقريراً باسم «{searchQuery}». جرّب كلمة أخرى أو امسح البحث لعرض كل التقارير.</p><button type="button" onClick={() => setSearchQuery('')} className="button-secondary focus-ring mt-6"><X size={17} aria-hidden="true" />مسح البحث</button></section>
       ) : (
         <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="قائمة التقارير">
           {filteredReports.map((report) => {
@@ -223,6 +285,7 @@ export default function Reports() {
                 </div>
                 <div className="mt-6">
                   <h2 className="line-clamp-2 text-lg font-extrabold leading-7 text-[#241815]">{report.title}</h2>
+                  {report.document?.file_name && <p className="mt-1 truncate text-xs font-semibold text-[#7A5A00]" title={report.document.file_name}>{report.document.file_name}</p>}
                   <p className="mt-2 text-sm leading-6 text-[#62544A]">
                     {isProcessing
                       ? 'تم إنشاء التقرير الأولي، ويجري استكمال التحليل والرؤى.'
@@ -239,6 +302,23 @@ export default function Reports() {
             );
           })}
         </section>
+      )}
+
+      {!loading && !error && pagination.lastPage > 1 && (
+        <nav className="flex flex-col items-center justify-between gap-3 border-t border-[#E4DDD3] pt-5 sm:flex-row" aria-label="صفحات التقارير">
+          <p className="text-xs font-semibold text-[#62544A]">
+            الصفحة {pagination.currentPage.toLocaleString('ar-SA')} من {pagination.lastPage.toLocaleString('ar-SA')}
+            {' · '}إجمالي {pagination.total.toLocaleString('ar-SA')} تقرير
+          </p>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={page <= 1 || refreshing} onClick={() => setPage((current) => Math.max(1, current - 1))} className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#D7CFC3] bg-white px-3 text-xs font-bold text-[#62544A] disabled:cursor-not-allowed disabled:opacity-40">
+              <ChevronRight size={16} aria-hidden="true" />السابق
+            </button>
+            <button type="button" disabled={page >= pagination.lastPage || refreshing} onClick={() => setPage((current) => Math.min(pagination.lastPage, current + 1))} className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#D7CFC3] bg-white px-3 text-xs font-bold text-[#62544A] disabled:cursor-not-allowed disabled:opacity-40">
+              التالي<ChevronLeft size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </nav>
       )}
     </div>
   );
