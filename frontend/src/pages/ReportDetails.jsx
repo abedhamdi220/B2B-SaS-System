@@ -26,37 +26,92 @@ export default function ReportDetails() {
 
   const [activeTab, setActiveTab] = useState('overview');
   const [activeSheet, setActiveSheet] = useState('');
+  const [documentStatus, setDocumentStatus] = useState('completed');
 
   useEffect(() => {
-    const fetchReportDetails = async () => {
+    let cancelled = false;
+    let pollIntervalId = null;
+    let pollInFlight = false;
+
+    const loadReport = async () => {
+      const response = await api.get(`/reports/${id}`);
+      const reportData = response.data || response;
+
+      if (cancelled) return reportData?.document?.status || 'completed';
+
+      setReport(reportData);
+      const nextStatus = reportData.document?.status || 'completed';
+      setDocumentStatus(nextStatus);
+
+      const summary =
+        typeof reportData.summary_data === 'string'
+          ? JSON.parse(reportData.summary_data)
+          : reportData.summary_data || {};
+
+      const sheetNames = Object.keys(summary).filter(
+        (key) => key !== 'deterministic_insights'
+      );
+
+      if (sheetNames.length > 0) {
+        setActiveSheet((current) => current || sheetNames[0]);
+      }
+
+      return nextStatus;
+    };
+
+    const pollReportStatus = async () => {
+      if (cancelled || pollInFlight) return;
+      pollInFlight = true;
+
       try {
-        setLoading(true);
+        const response = await api.get(`/reports/${id}/status`);
+        const payload = response.data || response;
+        const nextStatus = payload.status || payload.document?.status || 'unknown';
 
-        const response = await api.get(`/reports/${id}`);
-        const reportData = response.data || response;
+        if (cancelled) return;
+        setDocumentStatus(nextStatus);
 
-        setReport(reportData);
-
-        const summary =
-          typeof reportData.summary_data === 'string'
-            ? JSON.parse(reportData.summary_data)
-            : reportData.summary_data || {};
-
-        const sheetNames = Object.keys(summary).filter(
-          (k) => k !== 'deterministic_insights'
-        );
-
-        if (sheetNames.length > 0) {
-          setActiveSheet(sheetNames[0]);
+        if (!['pending', 'processing'].includes(nextStatus)) {
+          if (pollIntervalId) window.clearInterval(pollIntervalId);
+          await loadReport();
         }
-      } catch (err) {
-        setError(err.sanitizedMessage || 'تعذر جلب تفاصيل التقرير.');
+      } catch (statusError) {
+        // A missing status endpoint means the backend update is not deployed yet.
+        if (statusError.response?.status === 404) {
+          if (pollIntervalId) window.clearInterval(pollIntervalId);
+          console.warn('Report status endpoint is not available yet.', statusError);
+        } else if (!cancelled) {
+          console.warn('Could not refresh report processing status.', statusError);
+        }
       } finally {
-        setLoading(false);
+        pollInFlight = false;
       }
     };
 
-    fetchReportDetails();
+    const initialize = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+
+        const status = await loadReport();
+        if (!cancelled && ['pending', 'processing'].includes(status)) {
+          pollIntervalId = window.setInterval(pollReportStatus, 4000);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.sanitizedMessage || 'تعذر جلب تفاصيل التقرير.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    initialize();
+
+    return () => {
+      cancelled = true;
+      if (pollIntervalId) window.clearInterval(pollIntervalId);
+    };
   }, [id]);
 
   if (loading) {
@@ -134,9 +189,12 @@ export default function ReportDetails() {
         </button>
 
         <div>
-          <h1 className="text-3xl md:text-4xl font-bold text-[#2A1A17] mb-4">
+          <h1 className="text-3xl md:text-4xl font-bold text-[#2A1A17] mb-3">
             {report.title}
           </h1>
+          {report.document?.file_name && (
+            <p className="mb-4 text-sm font-semibold text-[#7A5A00]">{report.document.file_name}</p>
+          )}
 
           <div className="flex flex-wrap gap-3">
             <span className="bg-[#F6F4EB] border border-[#E8E5D9] text-[#8D7B68] px-4 py-2 rounded-xl flex items-center gap-2 font-bold text-xs">
@@ -151,6 +209,22 @@ export default function ReportDetails() {
           </div>
         </div>
       </div>
+
+      {['pending', 'processing'].includes(documentStatus) && (
+        <div className="mt-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-amber-900" role="status" aria-live="polite">
+          <Loader2 size={19} className="mt-0.5 shrink-0 animate-spin" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-extrabold">التقرير قيد استكمال التحليل</p>
+            <p className="mt-1 text-xs leading-5">يتم تحديث الرؤى تلقائياً بعد اكتمال المعالجة. لا تحتاج إلى إعادة تحميل الصفحة.</p>
+          </div>
+        </div>
+      )}
+
+      {documentStatus === 'failed' && (
+        <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm leading-6 text-red-800" role="status">
+          تعذّر إكمال معالجة الملف. يعرض التقرير البيانات التي تم إنشاؤها قبل حدوث الخطأ.
+        </div>
+      )}
 
       {/* Navigation */}
       <div className="space-y-6 mt-8">
