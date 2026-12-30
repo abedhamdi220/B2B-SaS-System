@@ -37,7 +37,7 @@ export default function Reports() {
     if (initialLoad) {
       setLoading(true);
       setError(null);
-    } else if (manual) {
+    } else {
       setRefreshing(true);
     }
 
@@ -66,7 +66,7 @@ export default function Reports() {
       setError(null);
     } catch (err) {
       if (requestId !== reportRequestRef.current) return;
-      if (initialLoad || reports.length === 0) {
+      if (!hasLoadedReportsRef.current) {
         setError(err.sanitizedMessage || 'تعذر تحميل التقارير. تحقق من الاتصال ثم أعد المحاولة.');
       } else {
         console.warn('Reports refresh failed; keeping the currently displayed reports.', err);
@@ -77,7 +77,7 @@ export default function Reports() {
         setRefreshing(false);
       }
     }
-  }, [reports.length]);
+  }, []);
 
   const fetchDocuments = useCallback(async () => {
     if (documentRequestRef.current) return;
@@ -177,7 +177,7 @@ export default function Reports() {
       <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" aria-label="البحث في التقارير">
         <div className="flex items-center gap-3">
           <p className="text-sm font-semibold text-[#62544A]">{pagination.total.toLocaleString('ar-SA')} {pagination.total === 1 ? 'تقرير' : 'تقارير'} في الأرشيف</p>
-          <button type="button" onClick={() => { fetchReports(page, debouncedSearch, true); fetchDocuments(); }} className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#D7CFC3] bg-white px-3 text-xs font-bold text-[#62544A] transition-colors hover:bg-[#F5F1E9] hover:text-[#241815]">
+          <button type="button" onClick={() => { fetchReports(page, debouncedSearch); fetchDocuments(); }} className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#D7CFC3] bg-white px-3 text-xs font-bold text-[#62544A] transition-colors hover:bg-[#F5F1E9] hover:text-[#241815]">
             <RefreshCw size={15} aria-hidden="true" />
             تحديث
           </button>
