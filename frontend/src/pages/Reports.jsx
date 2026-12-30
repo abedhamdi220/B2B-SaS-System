@@ -160,9 +160,15 @@ export default function Reports() {
   useEffect(() => {
     if (!hasActiveDocuments) return undefined;
 
-    const intervalId = window.setInterval(fetchDocuments, 5000);
+    const intervalId = window.setInterval(() => {
+      // Refresh the report page too: the first report can be created while
+      // the document is still processing, before its final status is completed.
+      fetchDocuments();
+      fetchReports(page, debouncedSearch);
+    }, 5000);
+
     return () => window.clearInterval(intervalId);
-  }, [hasActiveDocuments, fetchDocuments]);
+  }, [hasActiveDocuments, fetchDocuments, fetchReports, page, debouncedSearch]);
 
   const activeDocuments = useMemo(() => documents.filter((document) =>
     ACTIVE_STATUSES.includes(document.status) && (
