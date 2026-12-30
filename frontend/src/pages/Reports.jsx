@@ -362,8 +362,11 @@ export default function Reports() {
             const linkedDocument = documents.find((document) =>
               String(document.profile_report_id) === String(report.id)
             );
-            const isProcessing = linkedDocument && ACTIVE_STATUSES.includes(linkedDocument.status);
-            const isFailed = linkedDocument?.status === 'failed';
+            // The report list also carries its linked document status, so older
+            // failed reports remain correctly labelled beyond the compact status feed.
+            const reportDocumentStatus = linkedDocument?.status || report.document?.status;
+            const isProcessing = ACTIVE_STATUSES.includes(reportDocumentStatus);
+            const isFailed = reportDocumentStatus === 'failed';
             const statusLabel = isProcessing ? 'قيد استكمال التحليل' : isFailed ? 'تحليل غير مكتمل' : 'جاهز';
             const statusClasses = isProcessing
               ? 'bg-amber-50 text-amber-800'
